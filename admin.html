@@ -137,6 +137,24 @@ footer{text-align:center;color:var(--gris-moyen);font-size:.72rem;padding:1.5rem
 .ce-ligne b{display:block;font-size:.88rem}.ce-ligne p{margin:.15rem 0 0;font-size:.86rem}
 .ce-ligne details{margin-top:.25rem;font-size:.8rem}.ce-ligne details summary{cursor:pointer;color:var(--prune-fonce)}
 .ce-ligne details code{display:inline-block;margin:.1rem .3rem .1rem 0}
+.satis-tete{display:flex;gap:1.2rem;align-items:center;flex-wrap:wrap;margin:.6rem 0 1rem}
+.satis-nps{background:var(--prune-clair);border-left:5px solid var(--prune);border-radius:0 10px 10px 0;
+  padding:.7rem 1.1rem;min-width:9rem}
+.satis-nps .val{font-size:2.1rem;font-weight:800;color:var(--prune-fonce);line-height:1.1}
+.satis-nps .lib{font-size:.75rem;letter-spacing:.08em;text-transform:uppercase;color:var(--prune-fonce)}
+.satis-repart{display:flex;gap:.5rem;flex-wrap:wrap}
+.satis-repart span{border:1px solid #E8DCE5;border-radius:8px;padding:.35rem .7rem;font-size:.85rem;background:#fff}
+.satis-q{margin:1rem 0 .3rem;font-weight:700;color:var(--prune-fonce);font-size:.92rem}
+.satis-ligne{display:grid;grid-template-columns:minmax(8rem,14rem) 1fr 5.5rem;gap:.6rem;align-items:center;
+  font-size:.86rem;margin:.18rem 0}
+.satis-barre{height:.7rem;background:#F4E6EE;border-radius:6px;overflow:hidden}
+.satis-barre i{display:block;height:100%;background:var(--prune)}
+.satis-nps-grille{display:grid;grid-template-columns:repeat(11,1fr);gap:.25rem;max-width:34rem}
+.satis-nps-grille div{text-align:center;font-size:.78rem}
+.satis-nps-grille b{display:block;border-radius:5px;padding:.25rem 0;margin-bottom:.15rem;color:#fff}
+.satis-com{border-left:3px solid #C77BAA;background:#FAF6F8;padding:.45rem .8rem;margin:.35rem 0;
+  border-radius:0 6px 6px 0;font-size:.88rem;white-space:pre-wrap}
+.satis-com em{display:block;font-style:normal;font-size:.75rem;color:#8A7A85;margin-bottom:.15rem}
 </style>
 </head>
 <body>
@@ -385,6 +403,14 @@ footer{text-align:center;color:var(--gris-moyen);font-size:.72rem;padding:1.5rem
           <button class="btn btn-secondaire" id="btn-export-matrice">Exporter en CSV</button>
           <button class="btn-mini" id="btn-fermer-matrice">Fermer</button>
         </div>
+      </div>
+
+      <div class="carte" id="carte-satisfaction" hidden>
+        <h2>Satisfaction des stagiaires</h2>
+        <p class="sub">Réponses au questionnaire de fin de module, pour le groupe ouvert ci-dessus.
+          Le NPS va de −100 à +100 : pourcentage de promoteurs (9-10) moins pourcentage de
+          détracteurs (0 à 6). Ces réponses ne comptent pas dans les notes.</p>
+        <div id="detail-satisfaction"></div>
       </div>
     </section>
 
@@ -807,6 +833,7 @@ footer{text-align:center;color:var(--gris-moyen);font-size:.72rem;padding:1.5rem
     $('#btn-export-matrice').addEventListener('click', exporterMatrice);
     $('#btn-fermer-matrice').addEventListener('click', function () {
       $('#carte-matrice').hidden = true;
+      $('#carte-satisfaction').hidden = true;
     });
 
     $('#btn-enroler').addEventListener('click', enroler);
@@ -1725,6 +1752,7 @@ footer{text-align:center;color:var(--gris-moyen);font-size:.72rem;padding:1.5rem
 
   function ouvrirMatrice(groupeId, daId) {
     $('#carte-matrice').hidden = false;
+    chargerSatisfaction(groupeId, daId);
     $('#detail-matrice').innerHTML = '<p class="muted">Chargement\u2026</p>';
     lire('eval', 'v_notes_etape?select=*&groupe_id=eq.' + groupeId +
                  '&da_id=eq.' + daId + '&order=nom.asc,prenom.asc,rang.asc')
@@ -1742,6 +1770,72 @@ footer{text-align:center;color:var(--gris-moyen);font-size:.72rem;padding:1.5rem
       .catch(function (e) {
         $('#detail-matrice').innerHTML = '<div class="message err">' + echappe(e.message) + '</div>';
       });
+  }
+
+  /* ------------------------------------------------------------------ *
+   * Satisfaction (questionnaire de fin de module, étape regle.satisfaction)
+   * Rien ne s'affiche pour un module qui n'en comporte pas.
+   * ------------------------------------------------------------------ */
+  function chargerSatisfaction(groupeId, daId) {
+    var carte = $('#carte-satisfaction'), zone = $('#detail-satisfaction');
+    carte.hidden = true;
+    appeler('lms', 'satisfaction', { p_groupe_id: groupeId, p_da_id: daId })
+      .then(function (d) {
+        if (!d || !d.length) return;
+        carte.hidden = false;
+        zone.innerHTML = d.map(dessinerSatisfaction).join('');
+      })
+      .catch(function (e) {
+        carte.hidden = false;
+        zone.innerHTML = '<div class="message err">' + echappe(e.message) + '</div>';
+      });
+  }
+
+  function dessinerSatisfaction(s) {
+    var n = +s.repondants || 0;
+    var h = '<h3>' + echappe(s.titre) + '</h3>';
+    if (!n) return h + '<p class="muted">Aucune réponse pour l\u2019instant (' +
+                       s.inscrits + ' inscrits).</p>';
+    var nps = s.nps == null ? '\u2014' : ((s.nps > 0 ? '+' : '') + s.nps);
+    h += '<div class="satis-tete"><div class="satis-nps"><div class="lib">Score NPS</div>' +
+         '<div class="val">' + nps + '</div></div>' +
+         '<div class="satis-repart">' +
+           '<span><strong>' + n + '</strong> répondant' + (n > 1 ? 's' : '') + ' sur ' + s.inscrits + '</span>' +
+           '<span>Promoteurs (9-10) : <strong>' + (s.promoteurs || 0) + '</strong></span>' +
+           '<span>Passifs (7-8) : <strong>' + (s.passifs || 0) + '</strong></span>' +
+           '<span>Détracteurs (0-6) : <strong>' + (s.detracteurs || 0) + '</strong></span>' +
+           (s.moyenne_nps != null ? '<span>Note moyenne : <strong>' +
+             String(s.moyenne_nps).replace('.', ',') + ' / 10</strong></span>' : '') +
+         '</div></div>';
+    (s.questions || []).forEach(function (q) {
+      h += '<div class="satis-q">' + echappe(q.enonce) + '</div>';
+      if (q.type === 'ouverte') {
+        if (!q.textes.length) { h += '<p class="muted">Aucun commentaire.</p>'; return; }
+        q.textes.forEach(function (t) {
+          h += '<div class="satis-com"><em>' + echappe((t.prenom || '') + ' ' + (t.nom || '')) +
+               '</em>' + echappe(t.texte) + '</div>';
+        });
+        return;
+      }
+      var c = q.comptes || [];
+      if (q.nps) {
+        h += '<div class="satis-nps-grille">';
+        (q.propositions || []).forEach(function (p, i) {
+          var coul = i >= 9 ? '#2F7A4F' : (i >= 7 ? '#B5852A' : '#B23B3B');
+          h += '<div><b style="background:' + coul + ';opacity:' + (c[i] ? 1 : .25) + '">' +
+               echappe(p) + '</b>' + (c[i] || 0) + '</div>';
+        });
+        h += '</div>';
+        return;
+      }
+      (q.propositions || []).forEach(function (p, i) {
+        var v = c[i] || 0, pc = Math.round(100 * v / n);
+        h += '<div class="satis-ligne"><span>' + echappe(p) + '</span>' +
+             '<span class="satis-barre"><i style="width:' + pc + '%"></i></span>' +
+             '<span>' + v + ' \u00b7 ' + pc + ' %</span></div>';
+      });
+    });
+    return h;
   }
 
   /* Colonnes dans l'ordre du parcours, lignes dans l'ordre alphabétique.
