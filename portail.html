@@ -172,6 +172,14 @@ main{max-width:62rem; margin:0 auto; padding:2.5rem 1.5rem 5rem}
 .panneau-tete{border-bottom:1px solid var(--trame); padding-bottom:1.25rem; margin-bottom:1.5rem}
 .actions{margin-top:1.75rem; display:flex; gap:.75rem; flex-wrap:wrap; align-items:center}
 
+/* ---------- Enchaînement automatique vers l'étape suivante ---------- */
+.enchainement{position:fixed; left:50%; bottom:1.2rem; transform:translateX(-50%); z-index:70;
+  display:flex; gap:.75rem; align-items:center; flex-wrap:wrap; justify-content:center;
+  background:var(--blanc); border:1px solid var(--prune); border-left:4px solid var(--vert);
+  box-shadow:0 6px 20px rgba(94,19,73,.18); padding:.75rem 1rem; max-width:calc(100vw - 2.4rem);
+  font-size:.92rem}
+.enchainement .btn{padding:.45rem .9rem; font-size:.88rem}
+
 /* ---------- Remarque du stagiaire sur l'étape ---------- */
 .remarque-etape{margin-top:2.25rem; padding-top:1rem; border-top:1px dashed var(--trame)}
 .remarque-etape summary{cursor:pointer; font-size:.88rem; color:var(--prune); font-weight:600}
@@ -678,6 +686,7 @@ textarea:focus{border-color:var(--prune); outline:none; box-shadow:0 0 0 3px var
    * Vue : mes séances
    * ------------------------------------------------------------------ */
   function afficherSeances() {
+    annulerEnchainement();
     retirerDossier();
     var jour = aujourdhui();
     var duJour = etat.seances.filter(function (s) { return s.date_debut <= jour && s.date_fin >= jour; });
@@ -790,6 +799,13 @@ textarea:focus{border-color:var(--prune); outline:none; box-shadow:0 0 0 3px var
       etat.etapes = rs[0].data || [];
       etat.progressions = rs[1].data || [];
       if (premier) etat.courante = premiereOuverte();
+      else if (etat.courante) {
+        /* Les étapes viennent d'être rechargées : l'étape courante doit
+           désigner le nouvel objet, sinon « Étape suivante » ne la retrouve
+           plus dans la liste (indexOf renvoie -1) et le bouton disparaît. */
+        var cid = etat.courante.id;
+        etat.courante = etat.etapes.filter(function (x) { return x.id === cid; })[0] || etat.courante;
+      }
       if (garderPanneau && $('#fil')) majFil();
       else dessinerSeance();
     });
@@ -880,6 +896,7 @@ textarea:focus{border-color:var(--prune); outline:none; box-shadow:0 0 0 3px var
   function brancherFil() {
     Array.prototype.forEach.call(document.querySelectorAll('#fil [data-etape]'), function (li) {
       li.addEventListener('click', function () {
+        annulerEnchainement();
         etat.courante = etat.etapes.filter(function (e) { return e.id === +li.dataset.etape; })[0];
         dessinerSeance();
         var pan = $('#panneau');
@@ -1196,10 +1213,68 @@ textarea:focus{border-color:var(--prune); outline:none; box-shadow:0 0 0 3px var
     var b = $('#suivant');
     if (!b) return;
     b.addEventListener('click', function () {
+      annulerEnchainement();
       var i = etat.etapes.indexOf(etat.courante);
       etat.courante = etat.etapes[i + 1];
       dessinerSeance();
     });
+  }
+
+  /* --- Enchaînement automatique (28/11/2026) ---
+     Une fois une étape de consultation validée (capsule vue jusqu'au bout,
+     document lu, travail libre envoyé), le portail passe seul à l'étape
+     suivante après un court décompte. Le stagiaire peut rester sur l'étape
+     ou y aller tout de suite. Pas d'enchaînement après un QCM ou un
+     exercice corrigé : la correction doit pouvoir être lue sans minuterie. */
+  var DELAI_ENCHAINEMENT = 5, enchainement = null;
+  function annulerEnchainement() {
+    if (!enchainement) return;
+    clearInterval(enchainement.minuteur);
+    if (enchainement.bandeau.parentNode) enchainement.bandeau.parentNode.removeChild(enchainement.bandeau);
+    enchainement = null;
+  }
+  function etapeApres(e) {
+    for (var i = 0; i < etat.etapes.length; i++) {
+      if (etat.etapes[i].id === e.id) {
+        var s = etat.etapes[i + 1];
+        return s && estOuverte(s) ? s : null;
+      }
+    }
+    return null;
+  }
+  function enchainer(e) {
+    if (enchainement && enchainement.de === e.id) return;
+    annulerEnchainement();
+    if (!etat.courante || etat.courante.id !== e.id || !estValidee(e.id)) return;
+    var suivante = etapeApres(e);
+    if (!suivante) return;
+    var reste = DELAI_ENCHAINEMENT;
+    var bandeau = document.createElement('div');
+    bandeau.className = 'enchainement';
+    bandeau.setAttribute('role', 'status');
+    bandeau.innerHTML = '<span>✓ Étape validée. Suite : « ' + echappe(suivante.titre) + ' » dans ' +
+      '<strong class="ench-reste">' + reste + '</strong> s</span>' +
+      '<button type="button" class="btn ench-aller">Y aller maintenant</button>' +
+      '<button type="button" class="btn btn-clair ench-rester">Rester sur cette étape</button>';
+    document.body.appendChild(bandeau);
+    function aller() {
+      annulerEnchainement();
+      if (!etat.courante || etat.courante.id !== e.id) return;   /* le stagiaire est déjà ailleurs */
+      etat.courante = suivante;
+      dessinerSeance();
+      var pan = $('#panneau');
+      if (pan && pan.scrollIntoView && window.innerWidth <= 820) pan.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+    enchainement = {
+      de: e.id, bandeau: bandeau,
+      minuteur: setInterval(function () {
+        reste -= 1;
+        var n = bandeau.querySelector('.ench-reste'); if (n) n.textContent = reste;
+        if (reste <= 0) aller();
+      }, 1000)
+    };
+    bandeau.querySelector('.ench-aller').addEventListener('click', aller);
+    bandeau.querySelector('.ench-rester').addEventListener('click', annulerEnchainement);
   }
 
   /* --- Lecture, document, exercice --- */
@@ -1291,7 +1366,7 @@ textarea:focus{border-color:var(--prune); outline:none; box-shadow:0 0 0 3px var
       lms().rpc('valider_etape_ref', { p_session_id: etat.seance.id, p_etape_ref: e.ref })
         .then(function (r) {
           if (r.error) { alerte(p, r.error.message); b.disabled = false; return; }
-          rafraichirSeance(false);
+          rafraichirSeance(false).then(function () { enchainer(e); });
         });
     });
   }
@@ -1447,6 +1522,10 @@ textarea:focus{border-color:var(--prune); outline:none; box-shadow:0 0 0 3px var
       video.addEventListener(ev, function () { clearInterval(minuteur); envoyer(); });
     });
     window.addEventListener('beforeunload', envoyer);
+    /* Capsule terminée et déjà validée : on enchaîne. Si la validation
+       arrive avec ce dernier envoi, c'est le retour du serveur qui enchaîne. */
+    video.addEventListener('ended', function () { if (estValidee(e.id)) enchainer(e); });
+    video.addEventListener('play', function () { if (enchainement && enchainement.de === e.id) annulerEnchainement(); });
 
     /* Connexion lente : la lecture attend que la suite de la vidéo soit
        chargée. On le dit, pour que le stagiaire ne croie pas à une panne. */
@@ -1481,7 +1560,8 @@ textarea:focus{border-color:var(--prune); outline:none; box-shadow:0 0 0 3px var
         if (res.statut === 'validee' && !estValidee(e.id)) {
           rafraichirSeance(false, true).then(function () {
             majActions();
-            dire('Visionnage validé : vous pouvez finir la capsule ou passer à l\'étape suivante.');
+            if (video.ended) enchainer(e);
+            else dire('Visionnage validé : vous pouvez finir la capsule ou passer à l\'étape suivante.');
           });
         }
       });
@@ -2256,7 +2336,7 @@ textarea:focus{border-color:var(--prune); outline:none; box-shadow:0 0 0 3px var
         p_reponses: {}, p_texte_libre: txt
       }).then(function (r) {
         if (r.error) { alerte(p, r.error.message); b.disabled = false; b.textContent = 'Envoyer mon travail'; return; }
-        rafraichirSeance(false);
+        rafraichirSeance(false).then(function () { enchainer(e); });
       });
     });
   }
