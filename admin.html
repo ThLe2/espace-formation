@@ -421,8 +421,9 @@ footer{text-align:center;color:var(--gris-moyen);font-size:.72rem;padding:1.5rem
           pour le même groupe. L'annotation n'est possible que sur les vôtres.</p>
         <div class="grille">
           <div><label for="cp-seance">Séance</label><select id="cp-seance"></select></div>
+          <div><label for="cp-stagiaire">Stagiaire</label><select id="cp-stagiaire"></select></div>
           <div style="grid-column:span 2"><label for="cp-filtre">Filtrer</label>
-            <input id="cp-filtre" placeholder="Nom, stagiaire, évaluation…"></div>
+            <input id="cp-filtre" placeholder="Évaluation, nom…"></div>
           <div><label>&nbsp;</label><button class="btn-mini" id="btn-recharger-copies"
             style="padding:.5rem .8rem">Recharger</button></div>
         </div>
@@ -822,7 +823,8 @@ footer{text-align:center;color:var(--gris-moyen);font-size:.72rem;padding:1.5rem
 
     $('#btn-recharger-copies').addEventListener('click', chargerCopies);
     $('#cp-filtre').addEventListener('input', dessinerCopies);
-    $('#cp-seance').addEventListener('change', dessinerCopies);
+    $('#cp-seance').addEventListener('change', function () { remplirStagiairesCopies(); dessinerCopies(); });
+    $('#cp-stagiaire').addEventListener('change', dessinerCopies);
     $('#btn-annoter').addEventListener('click', annoter);
     $('#btn-fermer-copie').addEventListener('click', function () {
       $('#carte-copie').hidden = true; copieCourante = null;
@@ -1528,6 +1530,7 @@ footer{text-align:center;color:var(--gris-moyen);font-size:.72rem;padding:1.5rem
                    ' — ' + echappe(dateCourte(o.r.date_seance)) + '</option>';
           }).join('');
         if (avant) $('#cp-seance').value = avant;
+        remplirStagiairesCopies();
         dessinerCopies();
       })
       .catch(function (e) {
@@ -1535,11 +1538,44 @@ footer{text-align:center;color:var(--gris-moyen);font-size:.72rem;padding:1.5rem
       });
   }
 
+  /* Un stagiaire est reconnu par son identifiant ; à défaut, par son nom
+     et son prénom. */
+  function cleStagiaireCopie(r) {
+    return r.identifiant || ((r.nom || '') + '|' + (r.prenom || ''));
+  }
+
+  /* La liste des stagiaires suit la séance choisie : on ne propose que ceux
+     qui ont remis au moins une copie sur cette séance (ou sur l'ensemble). */
+  function remplirStagiairesCopies() {
+    var seance = $('#cp-seance').value;
+    var avant = $('#cp-stagiaire').value;
+    var parCle = {};
+    RESULTATS.forEach(function (r) {
+      if (seance && (r.seance + ' — ' + r.date_seance) !== seance) return;
+      var cle = cleStagiaireCopie(r);
+      if (!parCle[cle]) parCle[cle] = { cle: cle, nom: r.nom || '', prenom: r.prenom || '', n: 0 };
+      parCle[cle].n++;
+    });
+    var liste = Object.keys(parCle).map(function (k) { return parCle[k]; })
+      .sort(function (a, b2) {
+        return (a.nom + ' ' + a.prenom).localeCompare(b2.nom + ' ' + b2.prenom, 'fr', { sensitivity: 'base' });
+      });
+    $('#cp-stagiaire').innerHTML = '<option value="">Tous les stagiaires (' + liste.length + ')</option>' +
+      liste.map(function (s) {
+        return '<option value="' + echappe(s.cle) + '">' + echappe(s.nom) + ' ' + echappe(s.prenom) +
+               ' (' + s.n + ')</option>';
+      }).join('');
+    /* On garde le stagiaire choisi s'il figure encore dans la liste. */
+    if (avant && parCle[avant]) $('#cp-stagiaire').value = avant;
+  }
+
   function dessinerCopies() {
     var q = ($('#cp-filtre').value || '').toLowerCase();
     var seance = $('#cp-seance').value;
+    var stagiaire = $('#cp-stagiaire').value;
     var vues = RESULTATS.filter(function (r) {
       if (seance && (r.seance + ' — ' + r.date_seance) !== seance) return false;
+      if (stagiaire && cleStagiaireCopie(r) !== stagiaire) return false;
       if (!q) return true;
       return [r.nom, r.prenom, r.seance, r.intitule, r.identifiant]
         .join(' ').toLowerCase().indexOf(q) >= 0;
