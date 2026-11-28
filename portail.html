@@ -1742,7 +1742,7 @@ textarea:focus{border-color:var(--prune); outline:none; box-shadow:0 0 0 3px var
           afficherResultat(p, tete, {
             score: t.score, bareme: t.bareme, pourcentage: t.pourcentage,
             seuil: e.seuil_pct, reussi: (e.seuil_pct == null ? null : t.pourcentage >= e.seuil_pct),
-            detail: t.detail
+            detail: t.detail, soumise_le: t.soumise_le
           }, [], e);
         });
       return;
@@ -2297,8 +2297,12 @@ textarea:focus{border-color:var(--prune); outline:none; box-shadow:0 0 0 3px var
       });
       h += '</ul>';
     }
-    h += '</div><div class="actions">' + boutonSuivant() + '</div>';
+    var avecCorrige = corrigeTelechargeable(e) && res.detail && res.detail.length;
+    h += '</div><div class="actions">' +
+         (avecCorrige ? '<button type="button" class="btn btn-clair" id="telecharger-corrige">Télécharger mon corrigé</button>' : '') +
+         boutonSuivant() + '</div>';
     p.innerHTML = h;
+    if (avecCorrige) $('#telecharger-corrige').addEventListener('click', function () { telechargerCorrige(e, res); });
     Array.prototype.forEach.call(p.querySelectorAll('.autoeval'), function (bloc) {
       var cases = bloc.querySelectorAll('.autoeval-case'), bil = bloc.querySelector('.autoeval-bilan');
       function maj() {
@@ -2310,6 +2314,108 @@ textarea:focus{border-color:var(--prune); outline:none; box-shadow:0 0 0 3px var
       maj();
     });
     brancherSuivant();
+  }
+
+  /* --- Corrigé téléchargeable (28/11/2026) ---
+     Uniquement pour les QCM de module (réf. « …-mN-qcm ») : ni les
+     exercices, ni les rappels, ni l'évaluation finale, ni le questionnaire
+     de satisfaction. regle.corrige_telechargeable force le choix pour une
+     étape donnée (true pour l'ouvrir, false pour la fermer). Le fichier est
+     fabriqué dans le navigateur à partir de la copie corrigée déjà renvoyée
+     par le serveur : rien de plus ne sort de la base. */
+  function corrigeTelechargeable(e) {
+    if (!e || e.type !== 'qcm') return false;
+    var r = e.regle || {};
+    if (r.satisfaction) return false;
+    if (r.corrige_telechargeable === true || r.corrige_telechargeable === false) return r.corrige_telechargeable;
+    return /-m\d+-qcm$/.test(e.ref || '');
+  }
+
+  function telechargerCorrige(e, res) {
+    function esc(x) {
+      return String(x == null ? '' : x).replace(/&/g, '&amp;').replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    }
+    function nb(x) { return String(Number(x)).replace('.', ','); }
+    function liste(v) { return v == null ? [] : (Array.isArray(v) ? v : [v]); }
+    var st = etat.stagiaire || {};
+    var quand = res.soumise_le ? new Date(res.soumise_le) : new Date();
+    var date = quand.toLocaleDateString('fr-FR') + ' à ' +
+               quand.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+    var corps = '';
+    res.detail.forEach(function (d, i) {
+      var etat_ = d.juste === true ? 'juste' : (d.juste === false ? 'faux' : 'libre');
+      var libelle = d.juste === true ? 'Réponse correcte' : (d.juste === false ? 'Réponse incorrecte' : 'Réponse rédigée');
+      corps += '<section class="q ' + etat_ + '"><p class="num">Question ' + (i + 1) +
+               (d.theme ? ' · ' + esc(d.theme) : '') + ' · <strong>' + libelle + '</strong></p>' +
+               '<p class="enonce">' + esc(d.enonce || '') + '</p>';
+      var props = Array.isArray(d.propositions) ? d.propositions : [];
+      var bonnes = liste(d.attendu && d.attendu.index), miennes = liste(d.donnee && d.donnee.index);
+      if (props.length) {
+        corps += '<ul class="props">' + props.map(function (pr, k) {
+          var bonne = bonnes.indexOf(k) >= 0, mienne = miennes.indexOf(k) >= 0;
+          var cl = bonne ? 'bonne' : (mienne ? 'erreur' : '');
+          var marques = (bonne ? '<span class="m ok">bonne réponse</span>' : '') +
+                        (mienne ? '<span class="m ' + (bonne ? 'ok' : 'ko') + '">votre réponse</span>' : '');
+          return '<li class="' + cl + '"><span class="puce">' + (bonne ? '✓' : (mienne ? '✗' : '')) + '</span>' +
+                 esc(typeof pr === 'object' ? (pr.texte || pr.libelle || '') : pr) + marques + '</li>';
+        }).join('') + '</ul>';
+      }
+      if (d.donnee && d.donnee.texte) {
+        corps += '<div class="bloc"><p class="tit">Votre réponse</p><p class="txt">' + esc(d.donnee.texte) + '</p></div>';
+      }
+      if (d.trouves || d.manquants) {
+        corps += '<ul class="elements">' +
+          (d.trouves || []).map(function (x) { return '<li class="ok">✓ ' + esc(x) + '</li>'; }).join('') +
+          (d.manquants || []).map(function (x) { return '<li class="ko">✗ ' + esc(x) + ' — absent de votre réponse</li>'; }).join('') +
+          '</ul>';
+      }
+      if (d.attendu && d.attendu.a_cocher && d.attendu.a_cocher.length) {
+        corps += '<div class="bloc"><p class="tit">Points attendus</p><ul class="attendus">' +
+          d.attendu.a_cocher.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ul></div>';
+      }
+      if (d.explication) corps += '<div class="bloc expl"><p class="tit">Explication</p><p class="txt">' + esc(d.explication) + '</p></div>';
+      if (d.source) corps += '<p class="source">Source : ' + esc(d.source) + '</p>';
+      corps += '</section>';
+    });
+    var score = (+res.bareme > 0)
+      ? '<p class="score">' + nb(res.score) + ' / ' + nb(res.bareme) +
+        (res.pourcentage != null ? ' <span>(' + nb(res.pourcentage) + ' %)</span>' : '') + '</p>'
+      : '';
+    var page = '<!DOCTYPE html><html lang="fr"><head><meta charset="utf-8">' +
+      '<meta name="viewport" content="width=device-width, initial-scale=1">' +
+      '<title>Corrigé — ' + esc(e.titre) + '</title><style>' +
+      'body{font-family:Segoe UI,Arial,sans-serif;color:#2B2330;max-width:820px;margin:0 auto;padding:2rem 1.25rem;line-height:1.5}' +
+      'header{border-bottom:3px solid #5E1349;padding-bottom:1rem;margin-bottom:1.5rem}' +
+      '.sur{font-size:.78rem;letter-spacing:.08em;text-transform:uppercase;color:#7A6B76;margin:0}' +
+      'h1{font-size:1.45rem;color:#5E1349;margin:.3rem 0}.meta{margin:.2rem 0;color:#4A3F47;font-size:.92rem}' +
+      '.score{font-size:1.6rem;font-weight:700;color:#5E1349;margin:.6rem 0 0}.score span{font-size:1rem;color:#7A6B76;font-weight:400}' +
+      '.q{border:1px solid #E7DCE3;border-left:4px solid #C9B9C4;padding:.9rem 1.1rem;margin:0 0 1rem;page-break-inside:avoid}' +
+      '.q.juste{border-left-color:#2F7A4F}.q.faux{border-left-color:#B23A48}' +
+      '.num{font-size:.8rem;color:#7A6B76;margin:0}.enonce{font-weight:600;margin:.35rem 0 .6rem}' +
+      '.props{list-style:none;padding:0;margin:0}.props li{padding:.3rem .5rem;margin:.15rem 0;border-radius:4px}' +
+      '.props li.bonne{background:#E9F5EE}.props li.erreur{background:#FBE9EB}' +
+      '.puce{display:inline-block;width:1.3rem;font-weight:700}' +
+      '.m{font-size:.72rem;margin-left:.5rem;padding:.05rem .45rem;border-radius:999px}' +
+      '.m.ok{background:#2F7A4F;color:#fff}.m.ko{background:#B23A48;color:#fff}' +
+      '.bloc{margin-top:.7rem}.tit{font-size:.78rem;text-transform:uppercase;letter-spacing:.06em;color:#7A6B76;margin:0 0 .2rem}' +
+      '.txt{margin:0;white-space:pre-wrap}.expl{background:#F7F1F5;padding:.6rem .8rem}' +
+      '.elements,.attendus{margin:.5rem 0 0;padding-left:1.2rem}.elements .ok{color:#2F7A4F}.elements .ko{color:#B23A48}' +
+      '.source{font-size:.8rem;color:#7A6B76;margin:.5rem 0 0}' +
+      'footer{margin-top:2rem;font-size:.8rem;color:#7A6B76;border-top:1px solid #E7DCE3;padding-top:.8rem}' +
+      '@media print{body{padding:0}.q{break-inside:avoid}}' +
+      '</style></head><body><header><p class="sur">Corrigé personnel</p>' +
+      '<h1>' + esc(e.titre) + '</h1>' +
+      '<p class="meta">' + esc(etat.seance && etat.seance.libelle || '') + '</p>' +
+      '<p class="meta">' + esc((st.prenom || '') + ' ' + (st.nom || '')) + ' · remis le ' + esc(date) + '</p>' +
+      score + '</header>' + corps +
+      '<footer>Document personnel, réservé à vos révisions.</footer></body></html>';
+    var blob = new Blob([page], { type: 'text/html;charset=utf-8' });
+    var a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = 'corrige_' + (e.ref || 'qcm') + '.html';
+    document.body.appendChild(a); a.click();
+    setTimeout(function () { URL.revokeObjectURL(a.href); a.parentNode.removeChild(a); }, 1000);
   }
 
   /* --- Cas pratique --- */
