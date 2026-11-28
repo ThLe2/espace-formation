@@ -763,8 +763,12 @@ textarea:focus{border-color:var(--prune); outline:none; box-shadow:0 0 0 3px var
     }
   }
 
-  function rafraichirSeance(premier) {
-    Promise.all([
+  /* garderPanneau : on met à jour la liste des étapes et le compteur sans
+     reconstruire le panneau. Indispensable pour une capsule : redessiner
+     le panneau détruit la vidéo en cours de lecture, ce qui l'arrêtait net
+     au moment où le seuil de visionnage était atteint. */
+  function rafraichirSeance(premier, garderPanneau) {
+    return Promise.all([
       lms().rpc('etapes_de_la_seance', { p_session_id: etat.seance.id }),
       lms().from('progressions')
         .select('etape_id,statut,segments,duree_vue_s')
@@ -773,7 +777,8 @@ textarea:focus{border-color:var(--prune); outline:none; box-shadow:0 0 0 3px var
       etat.etapes = rs[0].data || [];
       etat.progressions = rs[1].data || [];
       if (premier) etat.courante = premiereOuverte();
-      dessinerSeance();
+      if (garderPanneau && $('#fil')) majFil();
+      else dessinerSeance();
     });
   }
 
@@ -808,15 +813,33 @@ textarea:focus{border-color:var(--prune); outline:none; box-shadow:0 0 0 3px var
   }
 
   function dessinerSeance() {
-    var faites = etat.etapes.filter(function (e) { return estValidee(e.id); }).length;
-    var total = etat.etapes.length;
     var h = '<button class="btn-lien" id="retour" style="margin-bottom:1.25rem">← Mes séances</button>' +
             '<p class="eyebrow">' + dateLongue(etat.seance.date_debut) + '</p>' +
             '<h1 style="font-size:1.7rem;margin-bottom:.35rem">' + echappe(etat.seance.libelle) + '</h1>' +
-            '<p class="horaires" style="margin:0 0 2rem">' + faites + ' étape' + (faites > 1 ? 's' : '') +
-            ' validée' + (faites > 1 ? 's' : '') + ' sur ' + total + '</p>' +
-            '<div class="seance"><ul class="fil" id="fil">';
+            '<p class="horaires" id="compteur-etapes" style="margin:0 0 2rem">' + texteCompteur() + '</p>' +
+            '<div class="seance"><ul class="fil" id="fil">' + htmlFil() +
+            '</ul><div class="panneau" id="panneau"></div></div>';
+    $('#vue-seance').innerHTML = h;
+    $('#retour').addEventListener('click', afficherSeances);
+    brancherFil();
+    dessinerPanneau();
+  }
 
+  function texteCompteur() {
+    var faites = etat.etapes.filter(function (e) { return estValidee(e.id); }).length;
+    return faites + ' étape' + (faites > 1 ? 's' : '') +
+           ' validée' + (faites > 1 ? 's' : '') + ' sur ' + etat.etapes.length;
+  }
+
+  /* Met à jour la liste des étapes et le compteur, sans toucher au panneau. */
+  function majFil() {
+    $('#compteur-etapes').textContent = texteCompteur();
+    $('#fil').innerHTML = htmlFil();
+    brancherFil();
+  }
+
+  function htmlFil() {
+    var total = etat.etapes.length, h = '';
     var hauteurFaite = 0, indexDernierFait = -1;
     etat.etapes.forEach(function (e, i) {
       if (estValidee(e.id)) indexDernierFait = i;
@@ -838,11 +861,11 @@ textarea:focus{border-color:var(--prune); outline:none; box-shadow:0 0 0 3px var
            (cliquable ? '' : '<span class="sr">Étape verrouillée</span>') +
            '</li>';
     });
+    return h;
+  }
 
-    h += '</ul><div class="panneau" id="panneau"></div></div>';
-    $('#vue-seance').innerHTML = h;
-    $('#retour').addEventListener('click', afficherSeances);
-    Array.prototype.forEach.call(document.querySelectorAll('[data-etape]'), function (li) {
+  function brancherFil() {
+    Array.prototype.forEach.call(document.querySelectorAll('#fil [data-etape]'), function (li) {
       li.addEventListener('click', function () {
         etat.courante = etat.etapes.filter(function (e) { return e.id === +li.dataset.etape; })[0];
         dessinerSeance();
@@ -852,7 +875,6 @@ textarea:focus{border-color:var(--prune); outline:none; box-shadow:0 0 0 3px var
         }
       });
     });
-    dessinerPanneau();
   }
 
   /* ------------------------------------------------------------------ *
@@ -1348,6 +1370,18 @@ textarea:focus{border-color:var(--prune); outline:none; box-shadow:0 0 0 3px var
     });
     window.addEventListener('beforeunload', envoyer);
 
+    /* Connexion lente : la lecture attend que la suite de la vidéo soit
+       chargée. On le dit, pour que le stagiaire ne croie pas à une panne. */
+    var attente = null;
+    video.addEventListener('waiting', function () {
+      clearTimeout(attente);
+      attente = setTimeout(function () { dire('Chargement de la vidéo… la lecture reprend toute seule.'); }, 1500);
+    });
+    video.addEventListener('playing', function () {
+      clearTimeout(attente);
+      if (/^Chargement/.test($('#note-video').textContent)) dire('');
+    });
+
     function envoyer() {
       if (debutBloc === null) return;
       var fin = Math.floor(dernier);
@@ -1367,8 +1401,10 @@ textarea:focus{border-color:var(--prune); outline:none; box-shadow:0 0 0 3px var
         frontiere = Math.max(frontiere, fin);
         majBarre();
         if (res.statut === 'validee' && !estValidee(e.id)) {
-          dire('Capsule vue en entier. Étape validée.');
-          rafraichirSeance(false);
+          rafraichirSeance(false, true).then(function () {
+            majActions();
+            dire('Visionnage validé : vous pouvez finir la capsule ou passer à l\'étape suivante.');
+          });
         }
       });
     }
