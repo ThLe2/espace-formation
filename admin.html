@@ -195,6 +195,7 @@ footer{text-align:center;color:var(--gris-moyen);font-size:.72rem;padding:1.5rem
     <button data-onglet="personnel">Personnel</button>
     <button data-onglet="modules">Modules</button>
     <button data-onglet="questions">Questions <span class="pastille" id="pastille-questions" hidden></span></button>
+    <button data-onglet="remarques">Remarques <span class="pastille" id="pastille-remarques" hidden></span></button>
   </nav>
 
   <main>
@@ -522,6 +523,28 @@ footer{text-align:center;color:var(--gris-moyen);font-size:.72rem;padding:1.5rem
         <div id="liste-questions"></div>
       </div>
     </section>
+    <section id="vue-remarques" hidden>
+      <div class="carte">
+        <h2>Remarques des stagiaires</h2>
+        <p class="sub">Les remarques laissées par les stagiaires sous une étape : formulation peu claire,
+          souci technique, suggestion. Vous voyez celles de vos séances et des séances qui les ont précédées
+          pour le même groupe ; seules celles de vos séances peuvent être marquées comme traitées.
+          Le stagiaire voit la mention « prise en compte » une fois la remarque traitée.</p>
+        <div class="sous-onglets-q" id="filtres-remarques" role="group" aria-label="Filtrer les remarques">
+          <button type="button" data-filtre="nouvelles" class="actif">Nouvelles</button>
+          <button type="button" data-filtre="traitees">Traitées</button>
+          <button type="button" data-filtre="toutes">Toutes</button>
+        </div>
+        <div class="grille" style="margin-bottom:.6rem">
+          <div><label for="rq-da">Module</label>
+            <select id="rq-da"><option value="">Tous les modules</option></select></div>
+          <div style="grid-column:span 2"><label for="rq-filtre">Filtrer</label>
+            <input id="rq-filtre" placeholder="Stagiaire, étape, mot de la remarque…"></div>
+        </div>
+        <div id="msg-remarques"></div>
+        <div id="liste-remarques"></div>
+      </div>
+    </section>
   </main>
 
 </div>
@@ -840,7 +863,7 @@ footer{text-align:center;color:var(--gris-moyen);font-size:.72rem;padding:1.5rem
 
     $('#btn-enroler').addEventListener('click', enroler);
 
-    chargerReferences().then(function () { chargerSeances(); dessinerGroupes(); compterQuestions(); });
+    chargerReferences().then(function () { chargerSeances(); dessinerGroupes(); compterQuestions(); compterRemarques(); });
   }
 
   function ouvrirOnglet(nom) {
@@ -855,6 +878,7 @@ footer{text-align:center;color:var(--gris-moyen);font-size:.72rem;padding:1.5rem
     $('#vue-personnel').hidden = nom !== 'personnel';
     $('#vue-modules').hidden = nom !== 'modules';
     $('#vue-questions').hidden = nom !== 'questions';
+    $('#vue-remarques').hidden = nom !== 'remarques';
     if (nom === 'seances') chargerSeances();
     if (nom === 'groupes') dessinerGroupes();
     if (nom === 'stagiaires') chargerStagiaires();
@@ -863,6 +887,7 @@ footer{text-align:center;color:var(--gris-moyen);font-size:.72rem;padding:1.5rem
     if (nom === 'personnel') chargerPersonnel();
     if (nom === 'modules') { chargerModules(); ceInit(); }
     if (nom === 'questions') chargerQuestions();
+    if (nom === 'remarques') chargerRemarques();
   }
 
   /* ------------------------------------------------------------------ *
@@ -2121,6 +2146,88 @@ footer{text-align:center;color:var(--gris-moyen);font-size:.72rem;padding:1.5rem
    * Questions des stagiaires à l'assistant (11/11/2026)
    * Formateur : ses séances (lms.formateur_voit_session) ; gestionnaire : tout.
    * ------------------------------------------------------------------ */
+  /* ------------------------------------------------------------------ *
+   * Remarques des stagiaires sur les étapes (28/11/2026)
+   * Formateur : ses séances et celles qui les précèdent pour le même
+   * groupe (lms.formateur_voit_session) ; gestionnaire : tout.
+   * ------------------------------------------------------------------ */
+  var FILTRE_RQ = 'nouvelles', REMARQUES = [], REMARQUES_BRANCHEES = false;
+  var TYPES_ETAPE_RQ = { video: 'Vidéo', document: 'Document', exercice: 'Exercice', qcm: 'QCM',
+                         cas_pratique: 'Cas pratique' };
+  function compterRemarques() {
+    return appeler('lms', 'remarques_compteur', {}).then(function (n) {
+      var p = $('#pastille-remarques'); if (!p) return;
+      n = Number(n || 0); p.textContent = n; p.hidden = !n;
+    }).catch(function () {});
+  }
+  function chargerRemarques() {
+    if (!REMARQUES_BRANCHEES) {
+      REMARQUES_BRANCHEES = true;
+      Array.prototype.forEach.call(document.querySelectorAll('#filtres-remarques button'), function (b) {
+        b.addEventListener('click', function () {
+          FILTRE_RQ = b.getAttribute('data-filtre');
+          Array.prototype.forEach.call(document.querySelectorAll('#filtres-remarques button'), function (x) {
+            x.classList.toggle('actif', x === b);
+          });
+          chargerRemarques();
+        });
+      });
+      $('#rq-da').addEventListener('change', chargerRemarques);
+      $('#rq-filtre').addEventListener('input', dessinerRemarques);
+    }
+    $('#msg-remarques').innerHTML = '';
+    var sel = $('#rq-da');
+    if (sel.options.length === 1 && typeof DAS !== 'undefined' && DAS && DAS.length) {
+      DAS.forEach(function (d) { var o = document.createElement('option'); o.value = d.code; o.textContent = d.libelle; sel.appendChild(o); });
+    }
+    $('#liste-remarques').innerHTML = '<p class="muted">Chargement…</p>';
+    compterRemarques();
+    return appeler('lms', 'remarques', { p_filtre: FILTRE_RQ, p_da_code: sel.value || null, p_limite: 500 })
+      .then(function (d) { REMARQUES = d || []; dessinerRemarques(); })
+      .catch(function (e) {
+        $('#liste-remarques').innerHTML = '<div class="message err">' + echappe(e.message) + '</div>';
+      });
+  }
+  function dessinerRemarques() {
+    var q = ($('#rq-filtre').value || '').toLowerCase();
+    var l = REMARQUES.filter(function (x) {
+      if (!q) return true;
+      return [x.stagiaire, x.identifiant, x.etape_titre, x.texte, x.seance, x.groupes]
+        .join(' ').toLowerCase().indexOf(q) >= 0;
+    });
+    if (!l.length) {
+      var vide = { nouvelles: 'Aucune nouvelle remarque.', traitees: 'Aucune remarque traitée.', toutes: 'Aucune remarque déposée.' };
+      $('#liste-remarques').innerHTML = '<p class="muted">' + (q ? 'Aucune remarque ne correspond au filtre.' : (vide[FILTRE_RQ] || '')) + '</p>';
+      return;
+    }
+    $('#liste-remarques').innerHTML = l.map(function (x) {
+      var d = new Date(x.deposee_le), traitee = x.statut === 'traitee';
+      var tags = traitee
+        ? '<span class="tag vert">traitée' + (x.traitee_par ? ' par ' + echappe(x.traitee_par) : '') + '</span>'
+        : '<span class="tag rouge">nouvelle</span>';
+      return '<div class="q-carte ' + (traitee ? 'repondue' : 'a-traiter') + '">' +
+        '<div class="meta">' + echappe(x.stagiaire) + ' · ' + echappe(x.groupes || '') + ' · ' + echappe(x.seance) +
+        ' · ' + d.toLocaleDateString('fr-FR') + ' ' + d.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }) +
+        tags + '</div>' +
+        '<div class="muted" style="font-size:.82rem;margin-top:.3rem">' + echappe(TYPES_ETAPE_RQ[x.etape_type] || x.etape_type) +
+        ' — ' + echappe(x.etape_titre) + '</div>' +
+        '<div class="question" style="white-space:pre-wrap">' + echappe(x.texte) + '</div>' +
+        (x.peut_traiter
+          ? '<div class="actions"><button class="btn btn-mini" type="button" data-traiter="' + x.id + '" data-etat="' +
+            (traitee ? '0' : '1') + '">' + (traitee ? 'Rouvrir' : 'Marquer comme traitée') + '</button></div>'
+          : '') +
+        '</div>';
+    }).join('') + (REMARQUES.length >= 500 ? '<p class="muted">500 remarques affichées au plus. Choisissez un module.</p>' : '');
+    Array.prototype.forEach.call(document.querySelectorAll('#liste-remarques [data-traiter]'), function (b) {
+      b.addEventListener('click', function () {
+        b.disabled = true;
+        appeler('lms', 'traiter_remarque', { p_id: Number(b.getAttribute('data-traiter')), p_traitee: b.getAttribute('data-etat') === '1' })
+          .then(function () { return chargerRemarques(); })
+          .catch(function (e) { b.disabled = false; alerte('#msg-remarques', e.message); });
+      });
+    });
+  }
+
   var FILTRE_Q = 'a_traiter';
   function compterQuestions() {
     return appeler('lms', 'assistant_compteur', {}).then(function (n) {

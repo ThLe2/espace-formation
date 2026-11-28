@@ -172,6 +172,19 @@ main{max-width:62rem; margin:0 auto; padding:2.5rem 1.5rem 5rem}
 .panneau-tete{border-bottom:1px solid var(--trame); padding-bottom:1.25rem; margin-bottom:1.5rem}
 .actions{margin-top:1.75rem; display:flex; gap:.75rem; flex-wrap:wrap; align-items:center}
 
+/* ---------- Remarque du stagiaire sur l'étape ---------- */
+.remarque-etape{margin-top:2.25rem; padding-top:1rem; border-top:1px dashed var(--trame)}
+.remarque-etape summary{cursor:pointer; font-size:.88rem; color:var(--prune); font-weight:600}
+.remarque-etape summary:hover{text-decoration:underline}
+.remarque-etape .aide{font-size:.82rem; color:var(--gris-moyen); margin:.6rem 0}
+.remarque-etape textarea{width:100%; min-height:5rem; font:inherit; font-size:.9rem; padding:.6rem .7rem;
+  border:1px solid var(--trame); resize:vertical; box-sizing:border-box}
+.remarque-etape .ligne{display:flex; justify-content:space-between; align-items:center; gap:.75rem; margin-top:.5rem; flex-wrap:wrap}
+.remarque-etape .ligne small{color:var(--gris-moyen); font-size:.78rem}
+.remarque-etape .deja{font-size:.84rem; background:var(--prune-clair); padding:.5rem .7rem; margin:.4rem 0; white-space:pre-wrap}
+.remarque-etape .deja em{display:block; font-style:normal; font-size:.75rem; color:var(--gris-moyen); margin-bottom:.15rem}
+.remarque-etape .ok{font-size:.85rem; color:var(--vert); margin-top:.5rem}
+
 /* ---------- Lecteur vidéo ---------- */
 video{width:100%; display:block; background:#000}
 .vu{margin-top:.6rem}
@@ -1077,7 +1090,14 @@ textarea:focus{border-color:var(--prune); outline:none; box-shadow:0 0 0 3px var
   }
 
   function dessinerPanneau() {
-    var p = $('#panneau'), e = etat.courante;
+    var cadre = $('#panneau'), e = etat.courante;
+    /* Le contenu de l'étape vit dans #panneau-corps ; la zone de remarque
+       reste en dessous, hors de portée des redessins de l'étape. */
+    var avecRemarque = !!(e && estOuverte(e) && !(e.regle && e.regle.satisfaction));
+    cadre.innerHTML = '<div id="panneau-corps"></div>' +
+      (avecRemarque ? '<div class="remarque-etape" id="remarque-etape"></div>' : '');
+    var p = $('#panneau-corps');
+    if (avecRemarque) poserRemarque(e);
     poserDossier(e);
     poserAssistant(e);
     if (!e) { p.innerHTML = '<p class="muted">Cette séance ne contient aucune étape.</p>'; return; }
@@ -1107,6 +1127,64 @@ textarea:focus{border-color:var(--prune); outline:none; box-shadow:0 0 0 3px var
       return;
     }
     panneauSimple(p, tete, e);
+  }
+
+  /* --- Remarque du stagiaire sur l'étape (28/11/2026) ---
+     Proposée sous chaque étape ouverte, sauf le questionnaire de
+     satisfaction qui a déjà son propre champ libre. Lue dans l'onglet
+     Remarques du back-office ; ne compte dans aucune note. */
+  function poserRemarque(e) {
+    var z = $('#remarque-etape');
+    if (!z) return;
+    z.innerHTML =
+      '<details id="remarque-details"><summary>Une remarque sur cette étape ?</summary>' +
+      '<p class="aide">Une formulation peu claire, un souci technique, une suggestion : votre remarque ' +
+      'est transmise à l\'équipe pédagogique. Elle ne compte pas dans vos résultats.</p>' +
+      '<div id="remarques-deja"></div>' +
+      '<label for="remarque-texte" class="sr">Votre remarque</label>' +
+      '<textarea id="remarque-texte" maxlength="1000" placeholder="Votre remarque…"></textarea>' +
+      '<div class="ligne"><small id="remarque-reste">1000 caractères maximum</small>' +
+      '<button class="btn btn-clair" type="button" id="remarque-envoyer">Envoyer la remarque</button></div>' +
+      '<div id="remarque-retour" role="status" aria-live="polite"></div></details>';
+
+    var charge = false;
+    function afficherMiennes() {
+      lms().rpc('mes_remarques', { p_session_id: etat.seance.id }).then(function (r) {
+        var box = $('#remarques-deja');
+        if (!box || r.error) return;
+        var miennes = (r.data || []).filter(function (x) { return x.etape_id === e.id; });
+        box.innerHTML = miennes.length
+          ? '<p class="aide" style="margin-bottom:.2rem">Vos remarques déjà envoyées sur cette étape :</p>' +
+            miennes.map(function (x) {
+              var d = new Date(x.deposee_le);
+              return '<div class="deja"><em>' + d.toLocaleDateString('fr-FR') + ' à ' +
+                d.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }) +
+                (x.traitee ? ' · prise en compte' : '') + '</em>' + echappe(x.texte) + '</div>';
+            }).join('')
+          : '';
+      });
+    }
+    $('#remarque-details').addEventListener('toggle', function () {
+      if (this.open && !charge) { charge = true; afficherMiennes(); }
+      if (this.open) $('#remarque-texte').focus();
+    });
+    $('#remarque-texte').addEventListener('input', function () {
+      var n = this.value.length;
+      $('#remarque-reste').textContent = n ? (1000 - n) + ' caractères restants' : '1000 caractères maximum';
+    });
+    $('#remarque-envoyer').addEventListener('click', function () {
+      var b = this, t = $('#remarque-texte'), texte = (t.value || '').trim(), retour = $('#remarque-retour');
+      if (!texte) { retour.innerHTML = '<div class="message">Écrivez d\'abord votre remarque.</div>'; return; }
+      b.disabled = true; retour.innerHTML = '';
+      lms().rpc('deposer_remarque', { p_session_id: etat.seance.id, p_etape_ref: e.ref, p_texte: texte })
+        .then(function (r) {
+          b.disabled = false;
+          if (r.error) { retour.innerHTML = '<div class="message">' + echappe(r.error.message) + '</div>'; return; }
+          t.value = ''; $('#remarque-reste').textContent = '1000 caractères maximum';
+          retour.innerHTML = '<p class="ok">✓ Remarque envoyée. Merci.</p>';
+          afficherMiennes();
+        });
+    });
   }
 
   function boutonSuivant() {
@@ -2228,7 +2306,8 @@ textarea:focus{border-color:var(--prune); outline:none; box-shadow:0 0 0 3px var
     });
   }
   function zoneReponse(n) {
-    return n && n.closest && n.closest('#panneau textarea, #panneau input[type="text"]');
+    if (!n || !n.closest || n.closest('.remarque-etape')) return null;
+    return n.closest('#panneau textarea, #panneau input[type="text"]');
   }
   ['paste', 'drop'].forEach(function (type) {
     document.addEventListener(type, function (ev) {
@@ -2247,7 +2326,8 @@ textarea:focus{border-color:var(--prune); outline:none; box-shadow:0 0 0 3px var
     if (zoneReponse(ev.target)) ev.preventDefault();
   }, true);
   document.addEventListener('input', function (ev) {
-    if (ev.target && ev.target.tagName === 'TEXTAREA' && ev.target.closest('#panneau')) majCompteur(ev.target);
+    if (ev.target && ev.target.tagName === 'TEXTAREA' && ev.target.closest('#panneau')
+        && !ev.target.closest('.remarque-etape')) majCompteur(ev.target);
   }, true);
 
   function alerte(p, texte) {
