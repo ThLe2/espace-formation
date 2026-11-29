@@ -1719,17 +1719,15 @@ textarea:focus{border-color:var(--prune); outline:none; box-shadow:0 0 0 3px var
       majBarre();
     });
 
-    // Toute avance au-delà de ce qui a été réellement vu est ramenée en arrière.
-    video.addEventListener('seeking', function () {
-      if (video.currentTime > frontiere + tol) {
-        video.currentTime = frontiere;
-        dire('Cette capsule ne peut pas être avancée : elle doit être visionnée en entier.');
-      }
-    });
-
-    var debutBloc = null, dernier = 0, minuteur = null;
-    /* Intervalles deja connus, repris de la progression enregistree. */
+    /* Suivi du visionnage — robuste à Safari (29/11/2026).
+       On ne s'appuie plus sur l'événement « play » : Safari le déclenche avant
+       de remettre la vidéo à zéro lors d'une relance, et lit parfois
+       l'ancienne position pendant un « seeking ». Le suivi part désormais de
+       la position réelle relevée à chaque « timeupdate » : une progression
+       régulière allonge le bloc en cours, tout saut le clôt. */
+    var MSG_AVANCE = 'Cette capsule ne peut pas être avancée : elle doit être visionnée en entier.';
     var vus = (segments || []).map(function (x) { return [+x[0], +x[1]]; });
+    var bloc = null, dernierT = null, minuteur = null, dernierEnvoi = '';
 
     /* Regroupe les intervalles qui se touchent, pour ne pas envoyer
        une liste qui enfle a chaque relance de la lecture. */
@@ -1743,18 +1741,53 @@ textarea:focus{border-color:var(--prune); outline:none; box-shadow:0 0 0 3px var
       });
       return out;
     }
+    function intervalles() {
+      var l = vus.slice();
+      if (bloc && bloc[1] - bloc[0] >= 1) l.push([Math.floor(bloc[0]), Math.floor(bloc[1])]);
+      return fusionner(l);
+    }
+    function clore() {
+      if (bloc && bloc[1] - bloc[0] >= 1) vus = fusionner(vus.concat([[Math.floor(bloc[0]), Math.floor(bloc[1])]]));
+      bloc = null;
+    }
+    /* Frontière locale : fin du visionnage continu depuis le début, y compris
+       le bloc en cours — pas seulement ce que le serveur a déjà accusé. */
+    function frontiereLocale() { return Math.max(frontiere, calculerFrontiere(intervalles(), tol)); }
+    function ramener() {
+      var f = frontiereLocale();
+      if (video.currentTime > f + tol) {
+        clore(); dernierT = null;
+        video.currentTime = f;
+        dire(MSG_AVANCE);
+        return true;
+      }
+      return false;
+    }
 
-    video.addEventListener('play', function () {
-      debutBloc = Math.floor(video.currentTime);
-      dernier = video.currentTime;
-      minuteur = setInterval(envoyer, 10000);
-    });
+    // Toute avance au-delà de ce qui a été réellement vu est ramenée en arrière.
+    // « seeked » en plus de « seeking » : Safari donne la bonne position au premier.
+    video.addEventListener('seeking', function () { clore(); dernierT = null; ramener(); });
+    video.addEventListener('seeked', function () { ramener(); dernierT = video.currentTime; });
+
     video.addEventListener('timeupdate', function () {
-      if (Math.abs(video.currentTime - dernier) < 2) dernier = video.currentTime;
+      var t = video.currentTime;
+      if (video.seeking) return;
+      if (ramener()) return;   // garde-fou si un saut a échappé à « seeking »
+      if (dernierT !== null && t >= dernierT && t - dernierT <= tol + 0.5) {
+        if (!bloc) bloc = [dernierT, t]; else bloc[1] = t;
+        if (bloc[1] - bloc[0] > 3 && $('#note-video').textContent === MSG_AVANCE) dire('');
+      } else if (dernierT !== null) {
+        clore();
+      }
+      dernierT = t;
       majBarre();
     });
+
+    video.addEventListener('play', function () {
+      if (!minuteur) minuteur = setInterval(envoyer, 10000);
+    });
     ['pause', 'ended'].forEach(function (ev) {
-      video.addEventListener(ev, function () { clearInterval(minuteur); envoyer(); });
+      video.addEventListener(ev, function () { clearInterval(minuteur); minuteur = null; envoyer(); });
     });
     window.addEventListener('beforeunload', envoyer);
     /* Capsule terminée et déjà validée : on enchaîne. Si la validation
@@ -1775,22 +1808,20 @@ textarea:focus{border-color:var(--prune); outline:none; box-shadow:0 0 0 3px var
     });
 
     function envoyer() {
-      if (debutBloc === null) return;
-      var fin = Math.floor(dernier);
-      if (fin - debutBloc < 2) return;
-      var d = debutBloc;
-      debutBloc = fin;
+      var liste = intervalles();
+      var cle = JSON.stringify(liste);
+      if (!liste.length || cle === dernierEnvoi) return;
+      dernierEnvoi = cle;
       /* On envoie la liste complete des intervalles vus : c'est le
          serveur qui recalcule la couverture, jamais le navigateur. */
-      vus.push([d, fin]);
       lms().rpc('enregistrer_visionnage', {
-        p_session_id: etat.seance.id, p_etape_ref: e.ref, p_segments: fusionner(vus)
+        p_session_id: etat.seance.id, p_etape_ref: e.ref, p_segments: liste
       }).then(function (r) {
-        if (r.error) { dire(r.error.message); return; }
+        if (r.error) { dernierEnvoi = ''; dire(r.error.message); return; }
         var res = premiereLigne(r.data);
         if (res.statut === 'refuse') { dire(res.message || 'Visionnage refuse.'); return; }
         couvert = duree * (Number(res.couverture_pct) || 0) / 100;
-        frontiere = Math.max(frontiere, fin);
+        frontiere = Math.max(frontiere, calculerFrontiere(liste, tol));
         majBarre();
         if (res.statut === 'validee' && !estValidee(e.id)) {
           rafraichirSeance(false, true).then(function () {
@@ -1799,7 +1830,7 @@ textarea:focus{border-color:var(--prune); outline:none; box-shadow:0 0 0 3px var
             else dire('Visionnage validé : vous pouvez finir la capsule ou passer à l\'étape suivante.');
           });
         }
-      });
+      }, function () { dernierEnvoi = ''; });
     }
   }
 
