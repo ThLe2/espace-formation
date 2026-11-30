@@ -1656,7 +1656,7 @@ textarea:focus{border-color:var(--prune); outline:none; box-shadow:0 0 0 3px var
     var duree = e.duree_s || 0;
 
     p.innerHTML = tete +
-      '<video id="capsule" controls preload="metadata" playsinline controlsList="nodownload" ' +
+      '<video id="capsule" controls preload="metadata" playsinline crossorigin="anonymous" controlsList="nodownload" ' +
       'src="' + echappe(e.media_url || '') + '"></video>' +
       '<div class="actions" style="margin:.6rem 0 0"><label class="muted" style="font-size:.85rem">Vitesse ' +
       '<select id="vitesse" style="margin-left:.4rem">' +
