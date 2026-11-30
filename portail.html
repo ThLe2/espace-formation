@@ -180,6 +180,10 @@ main{max-width:62rem; margin:0 auto; padding:2.5rem 1.5rem 5rem}
   font-size:.92rem}
 .enchainement .btn{padding:.45rem .9rem; font-size:.88rem}
 
+/* ---------- Bonne réponse affichée sous une réponse fausse ---------- */
+.corrige .bonne-reponse{display:block; margin-top:.3rem; font-size:.9rem}
+.corrige .bonne-reponse s{color:var(--gris-moyen)}
+
 /* ---------- Remarque du stagiaire sur l'étape ---------- */
 .remarque-etape{margin-top:2.25rem; padding-top:1rem; border-top:1px dashed var(--trame)}
 .remarque-etape summary{cursor:pointer; font-size:.88rem; color:var(--prune); font-weight:600}
@@ -2558,9 +2562,23 @@ textarea:focus{border-color:var(--prune); outline:none; box-shadow:0 0 0 3px var
         /* Auto-évaluation : en mode autonome, les points de la réponse modèle
            (attendu.a_cocher) se cochent par le stagiaire. Rien n'est noté. */
         var aCocher = autonome && d.attendu.a_cocher && d.attendu.a_cocher.length ? d.attendu.a_cocher : null;
+        /* 30/11/2026 : une réponse fausse affiche la bonne réponse (et celle
+           donnée), sauf si l'étape interdit de restituer le corrigé. Les
+           exercices sans explication n'affichaient que « réponse incorrecte ». */
+        var bonne = '';
+        if (d.juste === false && !(e.regle && e.regle.restituer_corrige === false) && d.attendu) {
+          var props = d.propositions || [];
+          var lib = function (i) { var o = props[i]; return o == null ? null : (typeof o === 'object' ? (o.texte || o.cle) : o); };
+          var libs = function (v) { return (Array.isArray(v) ? v : [v]).map(lib).filter(function (x) { return x != null; }).join(' + '); };
+          var att = d.attendu.index != null ? libs(d.attendu.index) : (d.attendu.valeur != null ? String(d.attendu.valeur).replace('.', ',') : '');
+          var don = d.donnee && d.donnee.index != null ? libs(d.donnee.index) : (d.donnee && d.donnee.valeur != null ? String(d.donnee.valeur).replace('.', ',') : '');
+          if (att) bonne = '<span class="bonne-reponse">' + (don ? 'Votre réponse : <s>' + echappe(don) + '</s> · ' : '') +
+                           'Bonne réponse : <b>' + echappe(att) + '</b></span>';
+        }
         h += '<li class="' + c + '"><strong>' + echappe(enonces[ref] || d.enonce || ref) + '</strong>' +
              (d.juste === true ? ' — réponse correcte' : d.juste === false ? ' — réponse incorrecte'
                : autonome ? ' — comparez votre texte à la réponse modèle' : ' — à corriger par le formateur') +
+             bonne +
              (autonome && texte ? '<span class="texte-stagiaire"><em>Votre texte :</em>\n' + echappe(texte) + '</span>' : '') +
              explication(d.explication, true) +
              (aCocher ? '<div class="autoeval"><p class="eyebrow">Cochez les points que votre réponse contenait</p>' +
@@ -2737,8 +2755,12 @@ textarea:focus{border-color:var(--prune); outline:none; box-shadow:0 0 0 3px var
       return;
     }
     var n = t.value.length;
+    /* Mots comptés comme dans un traitement de texte : suites séparées par
+       des espaces ; « l'article » ou « rendez-vous » comptent pour un mot.
+       (30/11/2026 : consignes en nombre de mots, ex. synthèse de 80 à 100 mots) */
+    var m = (t.value.match(/[^\s]+/g) || []).filter(function (x) { return /[0-9A-Za-zÀ-ÿ]/.test(x); }).length;
     c.classList.remove('refus');
-    c.textContent = n + ' caractère' + (n > 1 ? 's' : '') + ', espaces compris';
+    c.textContent = m + ' mot' + (m > 1 ? 's' : '') + ' · ' + n + ' caractère' + (n > 1 ? 's' : '') + ', espaces compris';
   }
   function initCompteurs(p) {
     /* regle.correcteur = false : aucune aide à l'orthographe dans les zones

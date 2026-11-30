@@ -1770,6 +1770,27 @@ footer{text-align:center;color:var(--gris-moyen);font-size:.72rem;padding:1.5rem
            '<td style="white-space:pre-line">' + echappe(texteReponse(d)) + '</td>' +
            '<td>' + echappe(texteAttendu(d)) + '</td>' +
            '<td>' + etatH + '</td><td style="white-space:nowrap">' + pointsH + '</td></tr>';
+      /* 30/11/2026 : le formateur voit le corrigé remis au stagiaire —
+         dictée : fautes relevées + texte de référence ; rédaction : réponse
+         modèle. Auparavant la colonne « Attendu » n'en donnait que le nom. */
+      var corrigeRemis = '';
+      if (d.fautes != null && d.erreurs && d.erreurs.length) {
+        corrigeRemis += '<p style="margin:.2rem 0"><strong>Fautes relevées (' + nombre(d.fautes) + ')</strong></p><p style="white-space:pre-line;margin:0 0 .5rem">' +
+          echappe(d.erreurs.map(function (x) {
+            return x.donne == null ? '« ' + x.attendu + ' » oublié'
+                 : x.attendu == null ? '« ' + x.donne + ' » en trop'
+                 : '« ' + x.donne + ' » au lieu de « ' + x.attendu + ' »';
+          }).join('\n')) + '</p>';
+      }
+      if (d.explication && (d.fautes != null || (d.attendu && d.attendu.correction))) {
+        var ex = String(d.explication).replace(/^Texte de référence \([^)]*\)\s*:\s*/, '');
+        corrigeRemis += '<p style="margin:.2rem 0"><strong>' + (d.fautes != null ? 'Texte de référence' : 'Réponse modèle remise au stagiaire') +
+          '</strong></p><p style="white-space:pre-line;margin:0">' + echappe(ex.replace(/^Réponse modèle\s*:\s*/, '')) + '</p>';
+      }
+      if (corrigeRemis) {
+        h += '<tr class="ligne-correction"><td colspan="5"><details><summary>Voir le corrigé remis au stagiaire</summary>' +
+             '<div style="margin-top:.4rem;font-size:.9rem">' + corrigeRemis + '</div></details></td></tr>';
+      }
       if (corrigeable) {
         h += '<tr class="ligne-correction"><td colspan="5">' +
              (rc ? '<p class="muted" style="margin:0 0 .4rem">Commentaire du formateur : « ' + echappe(rc.motif) +
