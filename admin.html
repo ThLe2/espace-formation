@@ -397,10 +397,10 @@ tr.satis-total td{border-top:2px solid var(--prune-fonce);font-weight:700;backgr
     <section id="vue-resultats" hidden>
       <div class="carte" id="carte-satisfaction-synthese">
         <h2>Satisfaction des stagiaires — synthèse</h2>
-        <p class="sub">Questionnaire de fin de module, tous groupes confondus (séances déjà commencées).
+        <p class="sub">Questionnaire de fin de DA, tous groupes confondus. Seules les séances clôturées comptent : une séance du jour n'est prise en compte qu'après sa clôture.
           Le NPS va de −100 à +100 : pourcentage de promoteurs (9-10) moins pourcentage de
           détracteurs (0 à 6). Le total est calculé sur l'ensemble des réponses, et non comme la
-          moyenne des NPS de chaque module. « Satisfaits », « Utile » et « Plateforme simple » :
+          moyenne des NPS de chaque DA. « Satisfaits », « Utile » et « Plateforme simple » :
           part des deux réponses favorables. La case « Afficher les groupes de test » s'applique aussi ici.</p>
         <div id="detail-satisfaction-synthese"><p class="muted">Chargement…</p></div>
       </div>
@@ -2075,20 +2075,19 @@ tr.satis-total td{border-top:2px solid var(--prune-fonce);font-weight:700;backgr
     if (!SATIS_SYNTH) return;
     var t = SATIS_SYNTH.total || {}, das = SATIS_SYNTH.das || [];
     if (!das.length) {
-      zone.innerHTML = '<p class="muted">Aucun module avec questionnaire de satisfaction n’a encore été joué.</p>';
+      zone.innerHTML = '<p class="muted">Aucun DA avec questionnaire de satisfaction n’a encore de séance clôturée.</p>';
       return;
     }
     var rep = +t.repondants || 0, att = +t.attendus || 0;
 
     /* 1. Ensemble */
-    var h = '<h3>Ensemble des modules</h3>' +
+    var h = '<h3>Ensemble des DA</h3>' +
       '<div class="satis-tete"><div class="satis-nps"><div class="lib">NPS global</div>' +
       '<div class="val">' + npsTexte(t.nps) + '</div></div>' +
       '<div class="satis-synth-chiffres">' +
-        '<span><strong>' + rep + '</strong> réponse' + (rep > 1 ? 's' : '') + ' sur ' + att +
-          ' attendue' + (att > 1 ? 's' : '') + (att ? ' (' + Math.round(100 * rep / att) + ' %)' : '') + '</span>' +
-        '<span><strong>' + (t.das || 0) + '</strong> module' + ((t.das || 0) > 1 ? 's' : '') +
-          ' avec réponses · <strong>' + (t.groupes || 0) + '</strong> groupe' + ((t.groupes || 0) > 1 ? 's' : '') + '</span>' +
+        '<span><strong>' + rep + '</strong> questionnaire' + (rep > 1 ? 's' : '') + ' rempli' + (rep > 1 ? 's' : '') + ' sur ' + att +
+          ' attendu' + (att > 1 ? 's' : '') + (att ? ' (' + Math.round(100 * rep / att) + ' %)' : '') + '</span>' +
+        '<span><strong>' + (t.das || 0) + '</strong> DA avec réponses · <strong>' + (t.groupes || 0) + '</strong> groupe' + ((t.groupes || 0) > 1 ? 's' : '') + '</span>' +
         '<span>Promoteurs : <strong>' + (t.promoteurs || 0) + '</strong></span>' +
         '<span>Passifs : <strong>' + (t.passifs || 0) + '</strong></span>' +
         '<span>Détracteurs : <strong>' + (t.detracteurs || 0) + '</strong></span>' +
@@ -2122,17 +2121,17 @@ tr.satis-total td{border-top:2px solid var(--prune-fonce);font-weight:700;backgr
       h += '</div>';
     }
 
-    /* 2. Par module */
+    /* 2. Par DA */
     var filtre = $('#r-da').value;
     var vus = das.filter(function (d) { return !filtre || d.code === filtre; });
     var avec = vus.filter(function (d) { return d.repondants > 0; });
     var sans = vus.filter(function (d) { return !(d.repondants > 0); });
 
-    h += '<h3>Par module</h3>';
+    h += '<h3>Par DA</h3>';
     if (!avec.length) {
-      h += '<p class="muted">Aucune réponse pour ' + (filtre ? 'ce module' : 'l’instant') + '.</p>';
+      h += '<p class="muted">Aucune réponse pour ' + (filtre ? 'ce DA' : 'l’instant') + '.</p>';
     } else {
-      h += '<table><tr><th>Module</th><th>Réponses</th><th>NPS</th><th>Note /10</th>' +
+      h += '<table><tr><th>DA</th><th>Questionnaires</th><th>NPS</th><th>Note /10</th>' +
            '<th>Satisfaits</th><th>Utile</th><th>Plateforme simple</th><th>Commentaires</th><th></th></tr>';
       avec.forEach(function (d) {
         var ouvert = !!SATIS_OUVERTS[d.da_id];
@@ -2166,7 +2165,7 @@ tr.satis-total td{border-top:2px solid var(--prune-fonce);font-weight:700;backgr
     if (sans.length) {
       h += '<p class="muted" style="margin-top:.6rem">Joué' + (sans.length > 1 ? 's' : '') +
            ' sans aucune réponse : ' + sans.map(function (d) {
-             return echappe(d.libelle) + ' (' + d.attendus + ' attendue' + (d.attendus > 1 ? 's' : '') + ')';
+             return echappe(d.libelle) + ' (' + d.attendus + ' attendu' + (d.attendus > 1 ? 's' : '') + ')';
            }).join(' · ') + '</p>';
     }
     zone.innerHTML = h;
