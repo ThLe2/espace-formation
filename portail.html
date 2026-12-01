@@ -270,6 +270,28 @@ textarea:focus{border-color:var(--prune); outline:none; box-shadow:0 0 0 3px var
     .dlg-ligne.cote-1 textarea.dlg-saisie { background: #FBF3F8; }
     .dlg-aide { margin: .2rem 0 0; font-size: .78rem; color: var(--gris-moyen, #8A7A85); }
     @media (max-width: 640px) { .dlg-ligne { width: 100%; } .dlg-ligne textarea.dlg-saisie { min-width: 0; } }
+    /* Saisie en lettre (01/12/2026) : un bloc par paragraphe, placé à gauche,
+       au centre ou dans la moitié droite de la page, pour juger la mise en page. */
+    .lettre { border: 1px solid var(--trame, #E8DCE5); border-radius: 10px; background: #fff;
+              padding: 1rem 1.2rem .7rem; display: flex; flex-direction: column; gap: .3rem; }
+    .lt-bloc { display: flex; align-items: flex-start; gap: .45rem; }
+    .lt-outils { flex: 0 0 auto; display: flex; gap: 2px; padding-top: .3rem; opacity: .45; }
+    .lt-bloc:focus-within .lt-outils, .lt-outils:hover { opacity: 1; }
+    .lt-outils button { border: 1px solid var(--trame, #E8DCE5); background: #fff; border-radius: 5px; width: 1.75rem;
+                        height: 1.6rem; padding: 0; cursor: pointer; font-size: .85rem; line-height: 1; color: inherit; }
+    .lt-outils button.actif { background: var(--prune, #8C1E70); border-color: var(--prune, #8C1E70); color: #fff; }
+    .lt-zone { flex: 1 1 auto; min-width: 0; }
+    .lt-bloc textarea.lt-saisie { display: block; width: 100%; box-sizing: border-box; min-height: 2.3rem; height: 2.3rem;
+                resize: none; overflow: hidden; margin: 0; padding: .4rem .6rem; line-height: 1.45;
+                border: 1px dashed var(--trame, #E8DCE5); border-radius: 6px; background: #FCFAFB; }
+    .lt-bloc[data-pos="droite"] textarea.lt-saisie { margin-left: 48%; width: 52%; }
+    .lt-bloc[data-pos="centre"] textarea.lt-saisie { text-align: center; }
+    @media (max-width: 640px) { .lt-bloc[data-pos="droite"] textarea.lt-saisie { margin-left: 25%; width: 75%; } }
+    .lettre-vue { font-family: Georgia, 'Times New Roman', serif; font-size: .92rem; line-height: 1.45; background: #fff;
+                  border: 1px solid var(--trame, #E8DCE5); padding: .8rem 1rem; white-space: normal; }
+    .lettre-vue .l { white-space: pre-wrap; min-height: 1.3em; }
+    .lettre-vue .l.droite { margin-left: 50%; }
+    .lettre-vue .l.centre { text-align: center; }
     .atelier-consigne.riche, .corrige .riche { white-space: normal; }
     .corrige .riche { display: block; margin-top: .6rem; color: var(--texte, #3C3C3C); }
     .riche .cas, .riche .cas-card { margin-bottom: 0; }
@@ -691,6 +713,92 @@ textarea:focus{border-color:var(--prune); outline:none; box-shadow:0 0 0 3px var
            '<p class="dlg-aide">Entrée : réplique suivante (la parole passe à l\'autre personne) · Maj + Entrée : retour à la ligne · ' +
            'cliquez sur un nom pour changer de personne.</p>' +
            '<textarea name="' + echappe(q.ref) + '" class="dlg-valeur" hidden></textarea>';
+  }
+  /* Saisie en lettre : regle.lettres = [refs des questions]. Un bloc par
+     paragraphe ; chaque bloc se place à gauche, au centre ou dans la moitié
+     droite de la page. La réponse reste un texte : chaque ligne d'un bloc
+     placé à droite commence par « [à droite] », d'un bloc centré par
+     « [centré] » ; les blocs sont séparés par une ligne vide. Correction,
+     copie et export lisent ce texte sans autre changement. */
+  var LT_TAGS = { droite: '[à droite] ', centre: '[centré] ' };
+  function estLettre(e, q) {
+    var r = (e && e.regle) || {};
+    return Array.isArray(r.lettres) && r.lettres.indexOf(q.ref) >= 0;
+  }
+  function saisieLettre(q) {
+    return '<div class="lettre" data-ref="' + echappe(q.ref) + '"></div>' +
+           '<p class="dlg-aide">Entrée : bloc suivant (nouveau paragraphe) · Maj + Entrée : retour à la ligne dans le bloc ' +
+           '(adresse, coordonnées) · les boutons ← ↔ → placent le bloc à gauche, au centre ou dans la moitié droite de la page · ' +
+           'un bloc vide ajoute un espace.</p>' +
+           '<textarea name="' + echappe(q.ref) + '" class="dlg-valeur lt-valeur" hidden></textarea>';
+  }
+  function lettreHtml(t) {
+    /* Vue mise en page d'une réponse en lettre ; null si le texte n'en est pas une. */
+    t = String(t || '');
+    if (!/^\[(à droite|centré)\] /m.test(t)) return null;
+    return '<div class="lettre-vue">' + t.split('\n').map(function (l) {
+      var c = '';
+      if (l.indexOf(LT_TAGS.droite) === 0) { c = ' droite'; l = l.slice(LT_TAGS.droite.length); }
+      else if (l.indexOf(LT_TAGS.centre) === 0) { c = ' centre'; l = l.slice(LT_TAGS.centre.length); }
+      return '<div class="l' + c + '">' + echappe(l) + '</div>';
+    }).join('') + '</div>';
+  }
+  function brancherLettres(p) {
+    var correcteur = ((etat.courante && etat.courante.regle) || {}).correcteur;
+    Array.prototype.forEach.call(p.querySelectorAll('.lettre'), function (box) {
+      var valeur = p.querySelector('textarea.lt-valeur[name="' + box.getAttribute('data-ref') + '"]');
+      function ajuster(t) { t.style.height = 'auto'; t.style.height = (t.scrollHeight + 2) + 'px'; }
+      function synchro() {
+        var blocs = Array.prototype.map.call(box.querySelectorAll('.lt-bloc'), function (b) {
+          var tag = LT_TAGS[b.getAttribute('data-pos')] || '';
+          return b.querySelector('textarea').value.replace(/\s+$/, '').split('\n').map(function (l) {
+            return l.trim() ? tag + l : '';
+          }).join('\n');
+        });
+        valeur.value = blocs.join('\n\n').replace(/\s+$/, '');
+        if (!valeur.value.replace(/\[(à droite|centré)\] /g, '').trim()) valeur.value = '';
+        majCompteur(valeur);
+      }
+      function placer(b, pos) {
+        b.setAttribute('data-pos', pos);
+        Array.prototype.forEach.call(b.querySelectorAll('.lt-outils button'), function (x) {
+          x.classList.toggle('actif', x.getAttribute('data-pos') === pos);
+        });
+      }
+      function bloc(pos, apres) {
+        var b = document.createElement('div');
+        b.className = 'lt-bloc';
+        b.innerHTML = '<span class="lt-outils">' +
+          '<button type="button" data-pos="gauche" title="Bloc à gauche">←</button>' +
+          '<button type="button" data-pos="centre" title="Bloc centré">↔</button>' +
+          '<button type="button" data-pos="droite" title="Bloc dans la moitié droite de la page">→</button></span>' +
+          '<span class="lt-zone"><textarea class="lt-saisie" rows="1"></textarea></span>';
+        placer(b, pos || 'gauche');
+        var t = b.querySelector('textarea');
+        if (correcteur === false) t.setAttribute('spellcheck', 'false');
+        box.insertBefore(b, apres ? apres.nextSibling : null);
+        Array.prototype.forEach.call(b.querySelectorAll('.lt-outils button'), function (x) {
+          x.addEventListener('click', function () { placer(b, x.getAttribute('data-pos')); synchro(); t.focus(); });
+        });
+        t.addEventListener('input', function () { ajuster(t); synchro(); });
+        t.addEventListener('keydown', function (ev) {
+          if (ev.key === 'Enter' && !ev.shiftKey && !ev.isComposing) {
+            ev.preventDefault();
+            bloc('gauche', b).querySelector('textarea').focus();
+            synchro();
+          } else if (ev.key === 'Backspace' && !t.value && box.querySelectorAll('.lt-bloc').length > 1) {
+            ev.preventDefault();
+            var prec = b.previousElementSibling || b.nextElementSibling;
+            box.removeChild(b); synchro();
+            var pt = prec.querySelector('textarea'); pt.focus();
+            pt.selectionStart = pt.selectionEnd = pt.value.length;
+          }
+        });
+        return b;
+      }
+      bloc('gauche', null);
+      synchro();
+    });
   }
   function brancherDialogues(p) {
     Array.prototype.forEach.call(p.querySelectorAll('.dialogue'), function (box) {
@@ -2061,7 +2169,8 @@ textarea:focus{border-color:var(--prune); outline:none; box-shadow:0 0 0 3px var
             h += saisieComposee(q);
           } else if (q.type === 'ouverte') {
             var roles = rolesDialogue(e, q);
-            h += roles ? saisieDialogue(e, q, roles)
+            h += estLettre(e, q) ? saisieLettre(q)
+               : roles ? saisieDialogue(e, q, roles)
                        : '<textarea name="' + echappe(q.ref) + '" placeholder="' + amorce(e, q) + '"></textarea>';
           } else if (q.type === 'numerique') {
             h += '<input type="text" inputmode="decimal" name="' + echappe(q.ref) +
@@ -2085,6 +2194,7 @@ textarea:focus{border-color:var(--prune); outline:none; box-shadow:0 0 0 3px var
         p.innerHTML = h;
         initCompteurs(p);
         brancherDialogues(p);
+        brancherLettres(p);
         brancherOrdre(p);
         brancherAppariement(p);
         brancherTri(p);
@@ -2131,6 +2241,7 @@ textarea:focus{border-color:var(--prune); outline:none; box-shadow:0 0 0 3px var
               ? 'Il manque la réponse à la question ' + rangs[0] + '.'
               : 'Il manque ' + manquantes.length + ' réponses : questions ' + rangs.join(', ') + '.');
             var premiere = document.querySelector('.dialogue[data-ref="' + manquantes[0].ref + '"]') ||
+                           document.querySelector('.lettre[data-ref="' + manquantes[0].ref + '"]') ||
                            document.querySelector('[name="' + manquantes[0].ref + '"]');
             if (premiere && premiere.scrollIntoView) premiere.scrollIntoView({ behavior: 'smooth', block: 'center' });
             b.disabled = false; b.textContent = 'Envoyer mes réponses';
@@ -2652,7 +2763,8 @@ textarea:focus{border-color:var(--prune); outline:none; box-shadow:0 0 0 3px var
         }).join('') + '</ul>';
       }
       if (d.donnee && d.donnee.texte) {
-        corps += '<div class="bloc"><p class="tit">Votre réponse</p><p class="txt">' + esc(d.donnee.texte) + '</p></div>';
+        var vueL = lettreHtml(d.donnee.texte);
+        corps += '<div class="bloc"><p class="tit">Votre réponse</p>' + (vueL || '<p class="txt">' + esc(d.donnee.texte) + '</p>') + '</div>';
       }
       if (d.trouves || d.manquants) {
         corps += '<ul class="elements">' +
@@ -2690,6 +2802,7 @@ textarea:focus{border-color:var(--prune); outline:none; box-shadow:0 0 0 3px var
       '.m.ok{background:#2F7A4F;color:#fff}.m.ko{background:#B23A48;color:#fff}' +
       '.bloc{margin-top:.7rem}.tit{font-size:.78rem;text-transform:uppercase;letter-spacing:.06em;color:#7A6B76;margin:0 0 .2rem}' +
       '.txt{margin:0;white-space:pre-wrap}.expl{background:#F7F1F5;padding:.6rem .8rem}' +
+      '.lettre-vue{font-family:Georgia,serif;font-size:10.5pt;line-height:1.45;border:1px solid #E8DCE5;padding:.6rem .8rem}.lettre-vue .l{white-space:pre-wrap;min-height:1.3em}.lettre-vue .l.droite{margin-left:50%}.lettre-vue .l.centre{text-align:center}' +
       '.elements,.attendus{margin:.5rem 0 0;padding-left:1.2rem}.elements .ok{color:#2F7A4F}.elements .ko{color:#B23A48}' +
       '.source{font-size:.8rem;color:#7A6B76;margin:.5rem 0 0}' +
       'footer{margin-top:2rem;font-size:.8rem;color:#7A6B76;border-top:1px solid #E7DCE3;padding-top:.8rem}' +
@@ -2770,7 +2883,7 @@ textarea:focus{border-color:var(--prune); outline:none; box-shadow:0 0 0 3px var
        regle.hauteur_zone (en rem) agrandit la zone de saisie. */
     var r = (etat.courante && etat.courante.regle) || {};
     Array.prototype.forEach.call(p.querySelectorAll('textarea, input[type="text"]'), function (t) {
-      if (t.classList.contains('dlg-saisie')) return;
+      if (t.classList.contains('dlg-saisie') || t.classList.contains('lt-saisie')) return;
       if (r.correcteur === false) {
         t.setAttribute('spellcheck', 'false');
         t.setAttribute('autocorrect', 'off');
@@ -2795,7 +2908,10 @@ textarea:focus{border-color:var(--prune); outline:none; box-shadow:0 0 0 3px var
       var z = zoneReponse(ev.target);
       if (!z) return;
       ev.preventDefault();
-      if (z.classList.contains('dlg-saisie')) {
+      if (z.classList.contains('lt-saisie')) {
+        var lb = z.closest('.lettre'), lv = lb && lb.parentNode.querySelector('textarea.lt-valeur[name="' + lb.getAttribute('data-ref') + '"]');
+        if (lv) majCompteur(lv, true);
+      } else if (z.classList.contains('dlg-saisie')) {
         var box = z.closest('.dialogue'), v = box && box.parentNode.querySelector('textarea.dlg-valeur[name="' + box.getAttribute('data-ref') + '"]');
         if (v) majCompteur(v, true);
       } else if (z.tagName === 'TEXTAREA') majCompteur(z, true);
