@@ -112,6 +112,8 @@ tr.sorti td{color:var(--gris-moyen)}
 .compteur{font-size:1.5rem;font-weight:700;color:var(--prune-fonce);line-height:1}
 .compteur small{font-size:.85rem;color:var(--gris-moyen);font-weight:400}
 .ouverte{border-left:4px solid var(--prune)}
+.lettre-vue{font-family:Georgia,'Times New Roman',serif;font-size:.9rem;line-height:1.45;background:#fff;border:1px solid var(--trame);padding:.7rem .9rem;white-space:normal;min-width:22rem}
+.lettre-vue .l{white-space:pre-wrap;min-height:1.3em}.lettre-vue .l.droite{margin-left:50%}.lettre-vue .l.centre{text-align:center}
 .matrice{overflow-x:auto}
 .table-copie td{vertical-align:top}
 .ligne-correction td{background:var(--fond,#FAF6F8);padding-top:.35rem;padding-bottom:.6rem}
@@ -1704,6 +1706,19 @@ tr.satis-total td{border-top:2px solid var(--prune-fonce);font-weight:700;backgr
     }
     return String(v);
   }
+  /* Réponse saisie en lettre (portail, regle.lettres) : lignes « [à droite] »
+     ou « [centré] », blocs séparés par une ligne vide. On la remet en page
+     pour juger la présentation ; tout autre texte s'affiche tel quel. */
+  function lettreHtml(t) {
+    t = String(t || '');
+    if (!/^\[(à droite|centré)\] /m.test(t)) return null;
+    return '<div class="lettre-vue">' + t.split('\n').map(function (l) {
+      var c = '';
+      if (l.indexOf('[à droite] ') === 0) { c = ' droite'; l = l.slice(11); }
+      else if (l.indexOf('[centré] ') === 0) { c = ' centre'; l = l.slice(9); }
+      return '<div class="l' + c + '">' + echappe(l) + '</div>';
+    }).join('') + '</div>';
+  }
   function texteAttendu(d) {
     var a = d.attendu || {};
     if (estAutonome(d)) return 'Réponse modèle (vue par le stagiaire)';
@@ -1796,7 +1811,7 @@ tr.satis-total td{border-top:2px solid var(--prune-fonce);font-weight:700;backgr
         etatH = '<span class="etat neutre">à corriger</span>'; pointsH = '— / ' + nombre(pts);
       }
       h += '<tr><td><strong>' + (i + 1) + '.</strong> ' + echappe(d.enonce || d.question) + '</td>' +
-           '<td style="white-space:pre-line">' + echappe(texteReponse(d)) + '</td>' +
+           '<td style="white-space:pre-line">' + (lettreHtml(texteReponse(d)) || echappe(texteReponse(d))) + '</td>' +
            '<td>' + echappe(texteAttendu(d)) + '</td>' +
            '<td>' + etatH + '</td><td style="white-space:nowrap">' + pointsH + '</td></tr>';
       /* 30/11/2026 : le formateur voit le corrigé remis au stagiaire —
