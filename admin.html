@@ -84,6 +84,15 @@ td.secret{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:.84rem;
 .tag.rouge{background:#FBE9EB;color:#B23A48}
 .tag.vert{background:#E9F5EE;color:#2F7A4F}
 .actions{display:flex;gap:.7rem;align-items:center;flex-wrap:wrap;margin-top:.9rem}
+#mail-absents{margin-top:1rem;border-top:1px solid var(--trame);padding-top:1rem}
+#mail-absents .ma-groupe{border:1px solid var(--trame);border-radius:8px;padding:.7rem .9rem;margin:.8rem 0}
+#mail-absents .ma-entete{display:grid;grid-template-columns:2fr 1fr;gap:.8rem;margin-bottom:.5rem}
+#mail-absents td label{display:inline-flex;gap:.3rem;align-items:center;width:auto;margin:0 .7rem 0 0;
+  text-transform:none;letter-spacing:0;font-size:.85rem;color:var(--gris);cursor:pointer}
+#mail-absents input[type=checkbox]{width:auto}
+#mail-absents tr.non-absent td{color:var(--gris-moyen)}
+#mail-absents .ma-apercu{white-space:pre-wrap;background:var(--fond);border:1px solid var(--trame);
+  border-radius:8px;padding:.8rem 1rem;font-size:.9rem;line-height:1.5}
 table{width:100%;border-collapse:collapse;font-size:.87rem}
 th{background:var(--prune-fonce);color:#fff;text-align:left;padding:.45rem .6rem;font-weight:600;
   font-size:.74rem;text-transform:uppercase;letter-spacing:.04em}
@@ -229,6 +238,10 @@ tr.satis-total td{border-top:2px solid var(--prune-fonce);font-weight:700;backgr
         <h2>Séances ouvertes</h2>
         <p class="sub">Ce qui se joue en ce moment.</p>
         <div id="ouvertes"></div>
+        <div class="actions gestion-seule" id="ma-barre">
+          <button class="btn btn-secondaire" id="b-mail-absents" type="button">Préparer le mail des absents</button>
+        </div>
+        <div id="mail-absents" class="gestion-seule" hidden></div>
       </div>
 
       <div class="carte gestion-seule" data-panneau="programmer" hidden>
@@ -1060,6 +1073,8 @@ tr.satis-total td{border-top:2px solid var(--prune-fonce);font-weight:700;backgr
     var bo = document.querySelector('.sous-onglets [data-sous="ouvertes"]');
     if (bo) bo.textContent = 'Séances ouvertes' + (ouvertes.length ? ' (' + ouvertes.length + ')' : '');
     if (!ouvertes.length) {
+      MA_DONNEES = { ouvertes: [], lignes: [] };
+      if (!$('#mail-absents').hidden) dessinerMailAbsents();
       $('#ouvertes').innerHTML = '<p class="muted">Aucune séance ouverte en ce moment.</p>';
       return Promise.resolve();
     }
@@ -1127,6 +1142,8 @@ tr.satis-total td{border-top:2px solid var(--prune-fonce);font-weight:700;backgr
       h += '</table>';
     });
     $('#ouvertes').innerHTML = h;
+    MA_DONNEES = { ouvertes: ouvertes, lignes: lignes };
+    if (!$('#mail-absents').hidden) dessinerMailAbsents();
     Array.prototype.forEach.call($('#ouvertes').querySelectorAll('[data-acces]'), function (b) {
       b.addEventListener('click', function () {
         deciderAcces(+this.dataset.session, this.dataset.stagiaire, this.dataset.nom,
@@ -1134,6 +1151,245 @@ tr.satis-total td{border-top:2px solid var(--prune-fonce);font-weight:700;backgr
       });
     });
   }
+
+  /* ------------------------------------------------------------------ *
+   * Mail des absents du jour (gestionnaire)
+   * Ne lit que ce que l'écran a déjà chargé ; rien n'est écrit en base.
+   * Groupes retenus : ceux qui ont un DA ouvert aujourd'hui (séance d'un
+   * jour, hors groupes de test). Un groupe sans DA est en présentiel à
+   * 12h00 : il n'apparaît pas dans ce mail.
+   * Absent proposé : inscrit sans arrivée, ou dont l'accès a été retiré.
+   * Motif et démarches ne vivent qu'en mémoire, le temps de l'envoi.
+   * ------------------------------------------------------------------ */
+  var MA_DONNEES = { ouvertes: [], lignes: [] };
+  var MA_SAISIE = {};          // { 'groupeId|stagiaireId': {absent, motif, mail, appel, ft} }
+  var MA_GROUPES = {};         // { groupeId: {nom, effectif} } saisis à l'écran
+  var MA_CLE_DEST = 'tmk_mail_absents_destinataires';
+  var MA_CLE_NOMS = 'tmk_mail_absents_noms_groupes';
+
+  function maLireLocal(cle, defaut) {
+    try { var v = localStorage.getItem(cle); return v == null ? defaut : JSON.parse(v); }
+    catch (e) { return defaut; }
+  }
+  function maEcrireLocal(cle, v) {
+    try { localStorage.setItem(cle, JSON.stringify(v)); } catch (e) {}
+  }
+
+  /* Regroupe les lignes de suivi par groupe (un stagiaire relève d'un
+     seul groupe à la date ; une séance peut viser plusieurs groupes). */
+  function maConstruireGroupes() {
+    var jour = aujourdhui(), parGroupe = {}, ordre = [];
+    MA_DONNEES.ouvertes.forEach(function (s) {
+      if (s.date_fin && s.date_fin !== s.date_debut) return;      // fenêtre continue : pas de présence
+      var codes = String(s.groupes || '').split(',').map(function (c) { return c.trim(); });
+      var gs = GROUPES.filter(function (g) { return codes.indexOf(g.code_analytique) >= 0 && !g.est_test; });
+      if (!gs.length) return;
+      MA_DONNEES.lignes.filter(function (x) { return x.session_id === s.id && x.stagiaire_id; })
+        .forEach(function (x) {
+          var g = gs.filter(function (g1) {
+            return INSCRIPTIONS.some(function (i) {
+              return i.groupe_id === g1.id && String(i.stagiaire_id) === String(x.stagiaire_id) &&
+                     inscritALaDate(i.periode, jour);
+            });
+          })[0] || (gs.length === 1 ? gs[0] : null);
+          if (!g) return;
+          if (!parGroupe[g.id]) { parGroupe[g.id] = { groupe: g, stagiaires: {} }; ordre.push(g.id); }
+          parGroupe[g.id].stagiaires[x.stagiaire_id] = x;          // dédoublonne si deux séances
+        });
+    });
+    return ordre.map(function (id) {
+      var b = parGroupe[id], liste = Object.keys(b.stagiaires).map(function (k) { return b.stagiaires[k]; });
+      liste.sort(function (a, c) { return String(a.nom || '').localeCompare(String(c.nom || '')); });
+      return { groupe: b.groupe, stagiaires: liste };
+    });
+  }
+
+  function maEstAbsentPropose(x) { return !x.arrivee || x.etat === 'exclu'; }
+  function maNom(x) { return String(x.prenom || '').trim() + ' ' + String(x.nom || '').trim().toUpperCase(); }
+  function maSaisie(gid, x) {
+    var k = gid + '|' + x.stagiaire_id;
+    if (!MA_SAISIE[k]) MA_SAISIE[k] = { absent: true, motif: '', mail: false, appel: false, ft: false };
+    return MA_SAISIE[k];
+  }
+  function maInfosGroupe(bloc) {
+    var g = bloc.groupe, noms = maLireLocal(MA_CLE_NOMS, {});
+    if (!MA_GROUPES[g.id]) MA_GROUPES[g.id] = {
+      nom: noms[g.code_analytique] || g.libelle || g.code_analytique,
+      effectif: bloc.stagiaires.length + (bloc.stagiaires.length > 1 ? ' stagiaires' : ' stagiaire')
+    };
+    return MA_GROUPES[g.id];
+  }
+  function maDateLongue() {
+    return new Date().toLocaleDateString('fr-FR',
+      { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+  }
+
+  /* Texte du mail : une version simple (aperçu, collage brut) et une
+     version mise en forme (collage dans Outlook). */
+  function maComposer(blocs) {
+    var t = ['Bonjour,', '', 'Vous trouverez ci-dessous les absents du jour pour les groupes suivants :', ''];
+    var police = 'font-family:Calibri,Arial,sans-serif;font-size:11pt';
+    var h = '<div style="' + police + '"><p style="margin:0 0 10pt">Bonjour,</p>' +
+            '<p style="margin:0 0 10pt">Vous trouverez ci-dessous les absents du jour pour les groupes suivants :</p>';
+    blocs.forEach(function (b) {
+      var info = maInfosGroupe(b);
+      var absents = b.stagiaires.filter(function (x) {
+        return maEstAbsentPropose(x) && maSaisie(b.groupe.id, x).absent;
+      });
+      var tete = info.nom + ' (groupe de ' + info.effectif + ') :';
+      t.push(tete);
+      h += '<p style="margin:0"><b>' + echappe(info.nom) + '</b> (groupe de ' + echappe(info.effectif) + ') :</p>';
+      if (!absents.length) {
+        t.push('Pas d’absent.');
+        h += '<p style="margin:0 0 10pt">Pas d’absent.</p>';
+      } else {
+        var n = absents.length + (absents.length > 1 ? ' absents :' : ' absent :');
+        t.push(n);
+        h += '<p style="margin:0">' + n + '</p><ul style="margin:0 0 10pt">';
+        absents.forEach(function (x) {
+          var sa = maSaisie(b.groupe.id, x), fait = [];
+          if (sa.mail) fait.push('mail');
+          if (sa.appel) fait.push('appel');
+          if (sa.ft) fait.push('info FT');
+          var motif = sa.motif.trim(), actions = fait.join(' + ');
+          var ligne = maNom(x) + (motif ? ' (' + motif + ')' : '') +
+                      (actions ? (motif ? ' ' : ' – ') + actions : '');
+          t.push('    - ' + ligne);
+          h += '<li>' + echappe(ligne) + '</li>';
+        });
+        h += '</ul>';
+      }
+    });
+    t.push('', 'Bien cordialement');
+    h += '<p style="margin:10pt 0 0">Bien cordialement</p></div>';
+    return { texte: t.join('\n'), html: h };
+  }
+
+  function maCopier(texte, html, bouton) {
+    var libelle = bouton.textContent;
+    function fait(ok) {
+      bouton.textContent = ok ? 'Copié ✓' : 'Copie impossible — sélectionnez le texte à la main';
+      setTimeout(function () { bouton.textContent = libelle; }, 2000);
+    }
+    function repli() {
+      var z = document.createElement('textarea');
+      z.value = texte; z.style.position = 'fixed'; z.style.opacity = '0';
+      document.body.appendChild(z); z.select();
+      var ok = false; try { ok = document.execCommand('copy'); } catch (e) {}
+      document.body.removeChild(z); fait(ok);
+    }
+    if (html && window.ClipboardItem && navigator.clipboard && navigator.clipboard.write) {
+      navigator.clipboard.write([new ClipboardItem({
+        'text/html': new Blob([html], { type: 'text/html' }),
+        'text/plain': new Blob([texte], { type: 'text/plain' })
+      })]).then(function () { fait(true); }, repli);
+    } else if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(texte).then(function () { fait(true); }, repli);
+    } else repli();
+  }
+
+  function maMettreAJourApercu() {
+    var m = maComposer(maConstruireGroupes());
+    var z = $('#ma-apercu'); if (z) z.textContent = m.texte;
+  }
+
+  function dessinerMailAbsents() {
+    var zone = $('#mail-absents'), blocs = maConstruireGroupes();
+    var dest = maLireLocal(MA_CLE_DEST, '');
+    var h = '<h2>Mail des absents du jour</h2>' +
+      '<p class="muted">Groupes en DA aujourd’hui. Un groupe sans DA commence à 12h00 et ne figure pas dans ce mail. ' +
+      'Rien n’est enregistré en base : motifs et démarches servent seulement à rédiger le mail.</p>' +
+      '<div class="grille" style="grid-template-columns:2fr 1fr">' +
+      '<div><label for="ma-dest">Destinataires (séparés par « ; »)</label>' +
+      '<input id="ma-dest" type="text" value="' + echappe(dest) + '" placeholder="prenom.nom@…; …"></div>' +
+      '<div><label for="ma-objet">Objet</label>' +
+      '<input id="ma-objet" type="text" value="' + echappe('Absents du jour – ' + maDateLongue()) + '"></div></div>' +
+      '<div class="actions" style="margin-top:.5rem">' +
+      '<button class="btn-mini" type="button" id="ma-copier-dest">Copier les destinataires</button>' +
+      '<button class="btn-mini" type="button" id="ma-copier-objet">Copier l’objet</button></div>';
+
+    if (!blocs.length) {
+      h += '<p class="muted" style="margin-top:1rem">Aucun groupe en DA ouvert en ce moment.</p>';
+    }
+    blocs.forEach(function (b) {
+      var info = maInfosGroupe(b), gid = b.groupe.id;
+      var candidats = b.stagiaires.filter(maEstAbsentPropose);
+      h += '<div class="ma-groupe"><div class="ma-entete">' +
+           '<div><label>Nom du groupe dans le mail <span class="etiquette">' + echappe(b.groupe.code_analytique) + '</span></label>' +
+           '<input type="text" data-ma-nom="' + gid + '" data-code="' + echappe(b.groupe.code_analytique) +
+           '" value="' + echappe(info.nom) + '"></div>' +
+           '<div><label>Groupe de…</label><input type="text" data-ma-effectif="' + gid +
+           '" value="' + echappe(info.effectif) + '"></div></div>';
+      if (!candidats.length) {
+        h += '<p class="muted">Tout le monde est connecté : « Pas d’absent. »</p></div>';
+        return;
+      }
+      h += '<table><tr><th>Absent</th><th>Stagiaire</th><th>État</th><th>Téléphone</th>' +
+           '<th>Motif</th><th>Fait</th></tr>';
+      candidats.forEach(function (x) {
+        var sa = maSaisie(gid, x), k = gid + '|' + x.stagiaire_id;
+        h += '<tr' + (sa.absent ? '' : ' class="non-absent"') + '>' +
+             '<td><input type="checkbox" data-ma="' + echappe(k) + '" data-champ="absent"' + (sa.absent ? ' checked' : '') + '></td>' +
+             '<td>' + echappe(maNom(x)) + '</td>' +
+             '<td><span class="etat ' + (CLASSE_ETAT[x.etat] || 'neutre') + '">' + echappe(x.etat) + '</span></td>' +
+             '<td>' + echappe(x.telephone || '—') + '</td>' +
+             '<td><input type="text" data-ma="' + echappe(k) + '" data-champ="motif" value="' + echappe(sa.motif) +
+             '" placeholder="ex. Malade – en attente de l’arrêt de travail"></td>' +
+             '<td style="white-space:nowrap">' +
+             ['mail', 'appel', 'ft'].map(function (c) {
+               return '<label><input type="checkbox" data-ma="' + echappe(k) + '" data-champ="' + c + '"' +
+                      (sa[c] ? ' checked' : '') + '>' + (c === 'ft' ? 'info FT' : c) + '</label>';
+             }).join('') + '</td></tr>';
+      });
+      h += '</table></div>';
+    });
+
+    h += '<label style="margin-top:1rem">Aperçu du mail</label><div class="ma-apercu" id="ma-apercu"></div>' +
+         '<div class="actions"><button class="btn" type="button" id="ma-copier-texte">Copier le texte du mail</button>' +
+         '<button class="btn btn-secondaire" type="button" id="ma-fermer">Fermer</button></div>';
+    zone.innerHTML = h;
+    maMettreAJourApercu();
+  }
+
+  /* Écouteurs posés une fois : le panneau est redessiné sans les perdre. */
+  document.addEventListener('click', function (e) {
+    var t = e.target;
+    if (t.id === 'b-mail-absents') {
+      var z = $('#mail-absents');
+      z.hidden = !z.hidden;
+      t.textContent = z.hidden ? 'Préparer le mail des absents' : 'Masquer le mail des absents';
+      if (!z.hidden) { MA_GROUPES = {}; dessinerMailAbsents(); }
+    } else if (t.id === 'ma-fermer') {
+      $('#mail-absents').hidden = true;
+      $('#b-mail-absents').textContent = 'Préparer le mail des absents';
+    } else if (t.id === 'ma-copier-dest') {
+      maCopier($('#ma-dest').value.trim(), null, t);
+    } else if (t.id === 'ma-copier-objet') {
+      maCopier($('#ma-objet').value.trim(), null, t);
+    } else if (t.id === 'ma-copier-texte') {
+      var m = maComposer(maConstruireGroupes());
+      maCopier(m.texte, m.html, t);
+    }
+  });
+  function maSurSaisie(e) {
+    var t = e.target;
+    if (!t.closest || !t.closest('#mail-absents')) return;
+    if (t.id === 'ma-dest') { maEcrireLocal(MA_CLE_DEST, t.value); return; }
+    if (t.dataset.maNom) {
+      (MA_GROUPES[t.dataset.maNom] = MA_GROUPES[t.dataset.maNom] || {}).nom = t.value;
+      var noms = maLireLocal(MA_CLE_NOMS, {}); noms[t.dataset.code] = t.value.trim();
+      maEcrireLocal(MA_CLE_NOMS, noms);
+    } else if (t.dataset.maEffectif) {
+      (MA_GROUPES[t.dataset.maEffectif] = MA_GROUPES[t.dataset.maEffectif] || {}).effectif = t.value;
+    } else if (t.dataset.ma) {
+      var sa = MA_SAISIE[t.dataset.ma]; if (!sa) return;
+      sa[t.dataset.champ] = t.type === 'checkbox' ? t.checked : t.value;
+      if (t.dataset.champ === 'absent') t.closest('tr').classList.toggle('non-absent', !t.checked);
+    } else return;
+    maMettreAJourApercu();
+  }
+  document.addEventListener('input', maSurSaisie);
+  document.addEventListener('change', maSurSaisie);
 
   function dessinerSeances() {
     var passees = $('#bas-passees').checked, test = $('#bas-test').checked, auj = aujourdhui();
