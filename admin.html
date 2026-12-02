@@ -91,7 +91,7 @@ td.secret{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:.84rem;
   text-transform:none;letter-spacing:0;font-size:.85rem;color:var(--gris);cursor:pointer}
 #mail-absents input[type=checkbox]{width:auto}
 #mail-absents tr.non-absent td{color:var(--gris-moyen)}
-#mail-absents .ma-apercu{white-space:pre-wrap;background:var(--fond);border:1px solid var(--trame);
+#mail-absents .ma-apercu{background:#fff;overflow-x:auto;border:1px solid var(--trame);
   border-radius:8px;padding:.8rem 1rem;font-size:.9rem;line-height:1.5}
 table{width:100%;border-collapse:collapse;font-size:.87rem}
 th{background:var(--prune-fonce);color:#fff;text-align:left;padding:.45rem .6rem;font-weight:600;
@@ -1227,41 +1227,61 @@ tr.satis-total td{border-top:2px solid var(--prune-fonce);font-weight:700;backgr
   /* Texte du mail : une version simple (aperçu, collage brut) et une
      version mise en forme (collage dans Outlook). */
   function maComposer(blocs) {
+    var PRUNE = '#8C1E70', FONCE = '#5E1349', CLAIR = '#F4E6EE', TRAME = '#E8DCE5', GRIS = '#7A6B75';
+    var police = 'font-family:Calibri,Arial,sans-serif;font-size:11pt;color:#333333';
     var t = ['Bonjour,', '', 'Vous trouverez ci-dessous les absents du jour pour les groupes suivants :', ''];
-    var police = 'font-family:Calibri,Arial,sans-serif;font-size:11pt';
-    var h = '<div style="' + police + '"><p style="margin:0 0 10pt">Bonjour,</p>' +
-            '<p style="margin:0 0 10pt">Vous trouverez ci-dessous les absents du jour pour les groupes suivants :</p>';
+    var h = '<div style="' + police + '">' +
+            '<p style="margin:0 0 12pt">Bonjour,</p>' +
+            '<p style="margin:0 0 14pt">Vous trouverez ci-dessous les absents du jour pour les groupes suivants :</p>';
+    var totalAbs = 0, totalEff = 0;
     blocs.forEach(function (b) {
       var info = maInfosGroupe(b);
       var absents = b.stagiaires.filter(function (x) {
         return maEstAbsentPropose(x) && maSaisie(b.groupe.id, x).absent;
       });
-      var tete = info.nom + ' (groupe de ' + info.effectif + ') :';
-      t.push(tete);
-      h += '<p style="margin:0"><b>' + echappe(info.nom) + '</b> (groupe de ' + echappe(info.effectif) + ') :</p>';
-      if (!absents.length) {
-        t.push('Pas d’absent.');
-        h += '<p style="margin:0 0 10pt">Pas d’absent.</p>';
-      } else {
-        var n = absents.length + (absents.length > 1 ? ' absents :' : ' absent :');
-        t.push(n);
-        h += '<p style="margin:0">' + n + '</p><ul style="margin:0 0 10pt">';
-        absents.forEach(function (x) {
-          var sa = maSaisie(b.groupe.id, x), fait = [];
-          if (sa.mail) fait.push('mail');
-          if (sa.appel) fait.push('appel');
-          if (sa.ft) fait.push('info FT');
-          var motif = sa.motif.trim(), actions = fait.join(' + ');
-          var ligne = maNom(x) + (motif ? ' (' + motif + ')' : '') +
-                      (actions ? (motif ? ' ' : ' – ') + actions : '');
-          t.push('    - ' + ligne);
-          h += '<li>' + echappe(ligne) + '</li>';
-        });
-        h += '</ul>';
-      }
+      totalAbs += absents.length; totalEff += b.stagiaires.length;
+      var n = absents.length, libN = n + (n > 1 ? ' absents' : ' absent');
+      var badge = n
+        ? '<span style="background:#FCEDEC;color:#B3261E;font-weight:bold;padding:2pt 8pt;border-radius:10pt;font-size:10pt">&#9888;&#65039; ' + libN + '</span>'
+        : '<span style="background:#EAF5EF;color:#2F7A4F;font-weight:bold;padding:2pt 8pt;border-radius:10pt;font-size:10pt">&#9989; Pas d’absent</span>';
+
+      /* Version texte */
+      t.push('👥 ' + info.nom + ' — groupe de ' + info.effectif);
+      t.push('   ' + (n ? '⚠️ ' + libN : '✅ Pas d’absent'));
+
+      /* Version mise en forme : un tableau par groupe (rendu fiable dans Outlook) */
+      h += '<table cellpadding="0" cellspacing="0" width="600" style="width:600px;border-collapse:collapse;' +
+           'border:1px solid ' + TRAME + ';margin:0 0 14pt">' +
+           '<tr><td style="background:' + CLAIR + ';border-left:4px solid ' + PRUNE + ';padding:8pt 12pt">' +
+           '<span style="font-size:13pt">&#128101;</span>&nbsp; ' +
+           '<b style="color:' + FONCE + ';font-size:12pt">' + echappe(info.nom) + '</b>' +
+           '<span style="color:' + GRIS + ';font-size:10pt">&nbsp;&nbsp;·&nbsp; groupe de ' + echappe(info.effectif) + '</span></td>' +
+           '<td align="right" style="background:' + CLAIR + ';padding:8pt 12pt;white-space:nowrap">' + badge + '</td></tr>';
+      absents.forEach(function (x, i) {
+        var sa = maSaisie(b.groupe.id, x), fait = [], faitT = [];
+        if (sa.mail) { fait.push('&#9993;&#65039; mail'); faitT.push('✉️ mail'); }
+        if (sa.appel) { fait.push('&#128222; appel'); faitT.push('📞 appel'); }
+        if (sa.ft) { fait.push('&#127970; info FT'); faitT.push('🏢 info FT'); }
+        var motif = sa.motif.trim();
+        t.push('   • ' + maNom(x) + (motif ? ' (' + motif + ')' : '') + (faitT.length ? ' — ' + faitT.join(' · ') : ''));
+        h += '<tr><td style="padding:7pt 12pt 7pt 30pt;' + (i ? 'border-top:1px solid ' + TRAME + ';' : '') + '">' +
+             '<b>' + echappe(maNom(x)) + '</b>' +
+             (motif ? '<br><span style="color:' + GRIS + ';font-size:10pt">' + echappe(motif) + '</span>' : '') + '</td>' +
+             '<td align="right" style="padding:7pt 12pt;font-size:10pt;color:' + FONCE + ';white-space:nowrap;' +
+             (i ? 'border-top:1px solid ' + TRAME + ';' : '') + '">' +
+             (fait.length ? fait.join('&nbsp;&nbsp;·&nbsp;&nbsp;') : '<span style="color:' + GRIS + '">—</span>') + '</td></tr>';
+      });
+      h += '</table>';
+      t.push('');
     });
-    t.push('', 'Bien cordialement');
-    h += '<p style="margin:10pt 0 0">Bien cordialement</p></div>';
+    if (blocs.length > 1) {
+      var syn = totalAbs ? totalAbs + (totalAbs > 1 ? ' absents' : ' absent') + ' sur ' + totalEff + ' stagiaires attendus'
+                         : 'Aucun absent sur les ' + totalEff + ' stagiaires attendus';
+      t.push('En résumé : ' + syn + '.', '');
+      h += '<p style="margin:4pt 0 14pt;color:' + GRIS + '">En résumé : <b style="color:' + FONCE + '">' + echappe(syn) + '</b>.</p>';
+    }
+    t.push('Bien cordialement');
+    h += '<p style="margin:12pt 0 0">Bien cordialement</p></div>';
     return { texte: t.join('\n'), html: h };
   }
 
@@ -1290,7 +1310,7 @@ tr.satis-total td{border-top:2px solid var(--prune-fonce);font-weight:700;backgr
 
   function maMettreAJourApercu() {
     var m = maComposer(maConstruireGroupes());
-    var z = $('#ma-apercu'); if (z) z.textContent = m.texte;
+    var z = $('#ma-apercu'); if (z) z.innerHTML = m.html;
   }
 
   function dessinerMailAbsents() {
