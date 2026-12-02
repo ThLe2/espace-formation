@@ -1308,6 +1308,51 @@ tr.satis-total td{border-top:2px solid var(--prune-fonce);font-weight:700;backgr
     } else repli();
   }
 
+  /* Brouillon Outlook : fichier .eml marqué « non envoyé » (X-Unsent),
+     qu'Outlook ouvre comme un nouveau message prêt à relire et envoyer. */
+  function maBase64(texte) {
+    var octets = new TextEncoder().encode(texte), bin = '';
+    for (var i = 0; i < octets.length; i += 0x8000) bin += String.fromCharCode.apply(null, octets.subarray(i, i + 0x8000));
+    return btoa(bin);
+  }
+  function maCouper(b64) { return b64.replace(/(.{76})/g, '$1\r\n'); }
+  function maOuvrirOutlook(bouton) {
+    var m = maComposer(maConstruireGroupes());
+    var dest = $('#ma-dest').value.split(/[;,]/).map(function (a) { return a.trim(); })
+                 .filter(function (a) { return a; });
+    var objet = $('#ma-objet').value.trim() || 'Absents du jour';
+    var sep = 'ma_' + Date.now();
+    var html = '<!DOCTYPE html><html><head><meta charset="utf-8"></head><body>' + m.html + '</body></html>';
+    var eml = [
+      'X-Unsent: 1',
+      'To: ' + dest.join(', '),
+      'Subject: =?UTF-8?B?' + maBase64(objet) + '?=',
+      'MIME-Version: 1.0',
+      'Content-Type: multipart/alternative; boundary="' + sep + '"',
+      '',
+      '--' + sep,
+      'Content-Type: text/plain; charset=UTF-8',
+      'Content-Transfer-Encoding: base64',
+      '',
+      maCouper(maBase64(m.texte)),
+      '--' + sep,
+      'Content-Type: text/html; charset=UTF-8',
+      'Content-Transfer-Encoding: base64',
+      '',
+      maCouper(maBase64(html)),
+      '--' + sep + '--',
+      ''
+    ].join('\r\n');
+    var lien = document.createElement('a');
+    lien.href = URL.createObjectURL(new Blob([eml], { type: 'message/rfc822' }));
+    lien.download = 'Absents_du_jour_' + aujourdhui() + '.eml';
+    document.body.appendChild(lien); lien.click(); document.body.removeChild(lien);
+    setTimeout(function () { URL.revokeObjectURL(lien.href); }, 5000);
+    var libelle = bouton.textContent;
+    bouton.textContent = dest.length ? 'Brouillon téléchargé — ouvrez-le' : 'Brouillon téléchargé (sans destinataire)';
+    setTimeout(function () { bouton.textContent = libelle; }, 3000);
+  }
+
   function maMettreAJourApercu() {
     var m = maComposer(maConstruireGroupes());
     var z = $('#ma-apercu'); if (z) z.innerHTML = m.html;
@@ -1318,15 +1363,13 @@ tr.satis-total td{border-top:2px solid var(--prune-fonce);font-weight:700;backgr
     var dest = maLireLocal(MA_CLE_DEST, '');
     var h = '<h2>Mail des absents du jour</h2>' +
       '<p class="muted">Groupes en DA aujourd’hui. Un groupe sans DA commence à 12h00 et ne figure pas dans ce mail. ' +
-      'Rien n’est enregistré en base : motifs et démarches servent seulement à rédiger le mail.</p>' +
+      '« Ouvrir dans Outlook » télécharge un brouillon : ouvrez-le, relisez, envoyez. Rien n’est enregistré en base.</p>' +
       '<div class="grille" style="grid-template-columns:2fr 1fr">' +
       '<div><label for="ma-dest">Destinataires (séparés par « ; »)</label>' +
       '<input id="ma-dest" type="text" value="' + echappe(dest) + '" placeholder="prenom.nom@…; …"></div>' +
       '<div><label for="ma-objet">Objet</label>' +
       '<input id="ma-objet" type="text" value="' + echappe('Absents du jour – ' + maDateLongue()) + '"></div></div>' +
-      '<div class="actions" style="margin-top:.5rem">' +
-      '<button class="btn-mini" type="button" id="ma-copier-dest">Copier les destinataires</button>' +
-      '<button class="btn-mini" type="button" id="ma-copier-objet">Copier l’objet</button></div>';
+      '';
 
     if (!blocs.length) {
       h += '<p class="muted" style="margin-top:1rem">Aucun groupe en DA ouvert en ce moment.</p>';
@@ -1365,7 +1408,8 @@ tr.satis-total td{border-top:2px solid var(--prune-fonce);font-weight:700;backgr
     });
 
     h += '<label style="margin-top:1rem">Aperçu du mail</label><div class="ma-apercu" id="ma-apercu"></div>' +
-         '<div class="actions"><button class="btn" type="button" id="ma-copier-texte">Copier le texte du mail</button>' +
+         '<div class="actions"><button class="btn" type="button" id="ma-outlook">Ouvrir dans Outlook</button>' +
+         '<button class="btn btn-secondaire" type="button" id="ma-copier-texte">Copier le texte du mail</button>' +
          '<button class="btn btn-secondaire" type="button" id="ma-fermer">Fermer</button></div>';
     zone.innerHTML = h;
     maMettreAJourApercu();
@@ -1382,10 +1426,8 @@ tr.satis-total td{border-top:2px solid var(--prune-fonce);font-weight:700;backgr
     } else if (t.id === 'ma-fermer') {
       $('#mail-absents').hidden = true;
       $('#b-mail-absents').textContent = 'Préparer le mail des absents';
-    } else if (t.id === 'ma-copier-dest') {
-      maCopier($('#ma-dest').value.trim(), null, t);
-    } else if (t.id === 'ma-copier-objet') {
-      maCopier($('#ma-objet').value.trim(), null, t);
+    } else if (t.id === 'ma-outlook') {
+      maOuvrirOutlook(t);
     } else if (t.id === 'ma-copier-texte') {
       var m = maComposer(maConstruireGroupes());
       maCopier(m.texte, m.html, t);
