@@ -1068,10 +1068,19 @@ tr.satis-total td{border-top:2px solid var(--prune-fonce);font-weight:700;backgr
     return hhmm(s.heure_debut) <= h && h <= hhmm(s.heure_cloture);
   }
 
+  /* Séance du jour dont la clôture est passée : elle reste affichée dans
+     « Séances ouvertes » jusqu'à minuit, pour pouvoir la prolonger. */
+  function clotureeAujourdhui(s) {
+    var j = aujourdhui();
+    return s.date_debut <= j && (s.date_fin || s.date_debut) === j &&
+           maintenant() > hhmm(s.heure_cloture);
+  }
+
   function chargerOuvertes() {
-    var ouvertes = SEANCES.filter(estOuverte);
+    var vraimentOuvertes = SEANCES.filter(estOuverte);
+    var ouvertes = SEANCES.filter(function (s) { return estOuverte(s) || clotureeAujourdhui(s); });
     var bo = document.querySelector('.sous-onglets [data-sous="ouvertes"]');
-    if (bo) bo.textContent = 'Séances ouvertes' + (ouvertes.length ? ' (' + ouvertes.length + ')' : '');
+    if (bo) bo.textContent = 'Séances ouvertes' + (vraimentOuvertes.length ? ' (' + vraimentOuvertes.length + ')' : '');
     if (!ouvertes.length) {
       MA_DONNEES = { ouvertes: [], lignes: [] };
       if (!$('#mail-absents').hidden) dessinerMailAbsents();
@@ -1080,7 +1089,12 @@ tr.satis-total td{border-top:2px solid var(--prune-fonce);font-weight:700;backgr
     }
     var ids = ouvertes.map(function (s) { return s.id; }).join(',');
     return lire('lms', 'v_suivi_jour?select=*&session_id=in.(' + ids + ')')
-      .then(function (lignes) { dessinerOuvertes(ouvertes, lignes || []); })
+      .then(function (lignes) {
+        return lire('lms', 'prolongations?select=session_id,stagiaire_id,cloture' +
+                    '&stagiaire_id=not.is.null&session_id=in.(' + ids + ')')
+          .catch(function () { return []; })
+          .then(function (pr) { PROLONGATIONS = pr || []; dessinerOuvertes(ouvertes, lignes || []); });
+      })
       .catch(function (e) {
         $('#ouvertes').innerHTML = '<div class="message err">' + echappe(e.message) + '</div>';
       });
@@ -1091,6 +1105,38 @@ tr.satis-total td{border-top:2px solid var(--prune-fonce);font-weight:700;backgr
     'attendu': 'neutre', 'connecté, sans activité': 'attention', 'en retard': 'attention',
     'bloqué — à appeler': 'alerte', 'non connecté — à appeler': 'alerte', 'exclu': 'alerte'
   };
+  var PROLONGATIONS = [];
+  function clotureIndividuelle(sessionId, stagiaireId) {
+    var m = null;
+    PROLONGATIONS.forEach(function (p) {
+      if (p.session_id === sessionId && p.stagiaire_id === stagiaireId && (!m || p.cloture > m)) m = p.cloture;
+    });
+    return m ? new Date(m).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }) : null;
+  }
+
+  /* Prolonger : toute la séance (heure de clôture déplacée) ou un seul
+     stagiaire. Réservé aux gestionnaires, tracé avec motif facultatif.
+     La nouvelle clôture part de la clôture actuelle, ou de maintenant si
+     elle est déjà passée. */
+  function prolonger(sessionId, stagiaireId, nom) {
+    var min = window.prompt((stagiaireId ? 'Prolonger la séance pour ' + nom + ' uniquement.'
+                                         : 'Prolonger toute la séance.') +
+      '\nLa nouvelle clôture part de la clôture actuelle, ou de maintenant si elle est passée.' +
+      '\n\nMinutes (5 à 240) :', '30');
+    if (min === null) return;
+    var n = parseInt(min, 10);
+    if (!(n >= 5 && n <= 240)) { window.alert('Indiquez un nombre de minutes entre 5 et 240.'); return; }
+    var motif = window.prompt('Motif (facultatif) :', '');
+    if (motif === null) return;
+    appeler('lms', 'prolonger_seance', {
+      p_session_id: sessionId, p_minutes: n,
+      p_stagiaire: stagiaireId || null, p_motif: motif.trim() || null
+    }).then(function (r) {
+      window.alert((stagiaireId ? nom : 'La séance') + ' : clôture repoussée à ' + ((r && r.heure) || '?') + '.');
+      return stagiaireId ? chargerOuvertes() : chargerSeances();
+    }).catch(function (e) { window.alert('La prolongation n\'a pas été enregistrée : ' + e.message); });
+  }
+
   function estAAppeler(etat) { return etat === 'bloqué — à appeler' || etat === 'non connecté — à appeler'; }
 
   /* Retirer l'accès / réintégrer : décision du personnel, jamais de
@@ -1119,7 +1165,10 @@ tr.satis-total td{border-top:2px solid var(--prune-fonce);font-weight:700;backgr
            '<p class="muted"><span class="compteur">' + connectes +
            '<small> / ' + l.length + ' connectés</small></span>' +
            (aAppeler ? ' &nbsp;·&nbsp; <span class="etat alerte">' + aAppeler + ' à appeler</span>' : '') +
-           ' &nbsp;·&nbsp; ' + hhmm(s.heure_debut) + ' – ' + hhmm(s.heure_cloture) + '</p>';
+           ' &nbsp;·&nbsp; ' + hhmm(s.heure_debut) + ' – ' + hhmm(s.heure_cloture) +
+           (estOuverte(s) ? '' : ' <span class="etat alerte">clôturée</span>') +
+           (modeFormateur() ? '' : ' <button class="btn-mini" data-prolonger="' + s.id +
+             '">Prolonger la séance</button>') + '</p>';
       if (!l.length) { h += '<p class="muted">Aucun stagiaire inscrit à cette séance.</p>'; return; }
       h += '<table><tr><th>Stagiaire</th><th>Arrivée</th><th>Dernière activité</th>' +
            '<th>Étapes</th><th>État</th><th>Téléphone</th>' + (decider ? '<th>Accès</th>' : '') + '</tr>';
@@ -1136,18 +1185,27 @@ tr.satis-total td{border-top:2px solid var(--prune-fonce);font-weight:700;backgr
                ? '<button class="btn-mini" data-acces="' + (x.etat === 'exclu' ? 'reintegrer' : 'exclure') +
                  '" data-session="' + s.id + '" data-stagiaire="' + echappe(x.stagiaire_id) +
                  '" data-nom="' + echappe(x.prenom + ' ' + x.nom) + '">' +
-                 (x.etat === 'exclu' ? 'Réintégrer' : 'Retirer l\'accès') + '</button>'
+                 (x.etat === 'exclu' ? 'Réintégrer' : 'Retirer l\'accès') + '</button>' +
+                 ' <button class="btn-mini" data-prolonger="' + s.id + '" data-stagiaire="' +
+                 echappe(x.stagiaire_id) + '" data-nom="' + echappe(x.prenom + ' ' + x.nom) + '">Prolonger</button>' +
+                 (clotureIndividuelle(s.id, x.stagiaire_id)
+                   ? ' <span class="etiquette">jusqu\'à ' + clotureIndividuelle(s.id, x.stagiaire_id) + '</span>' : '')
                : '') + '</td>' : '') + '</tr>';
       });
       h += '</table>';
     });
     $('#ouvertes').innerHTML = h;
-    MA_DONNEES = { ouvertes: ouvertes, lignes: lignes };
+    MA_DONNEES = { ouvertes: ouvertes.filter(estOuverte), lignes: lignes };
     if (!$('#mail-absents').hidden) dessinerMailAbsents();
     Array.prototype.forEach.call($('#ouvertes').querySelectorAll('[data-acces]'), function (b) {
       b.addEventListener('click', function () {
         deciderAcces(+this.dataset.session, this.dataset.stagiaire, this.dataset.nom,
                      this.dataset.acces === 'exclure');
+      });
+    });
+    Array.prototype.forEach.call($('#ouvertes').querySelectorAll('[data-prolonger]'), function (b) {
+      b.addEventListener('click', function () {
+        prolonger(+this.dataset.prolonger, this.dataset.stagiaire || null, this.dataset.nom || '');
       });
     });
   }

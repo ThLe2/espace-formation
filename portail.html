@@ -1975,6 +1975,7 @@ textarea:focus{border-color:var(--prune); outline:none; box-shadow:0 0 0 3px var
     (G.horiz || []).forEach(function (m) { MOTS.push({ m: m, h: true }); });
     (G.vert  || []).forEach(function (m) { MOTS.push({ m: m, h: false }); });
     var ouvertA = new Date().toISOString();
+    marquerOuverture(e);
 
     /* Case saisissable : indexée par ligne et colonne. */
     var occupe = {};
@@ -2102,6 +2103,17 @@ textarea:focus{border-color:var(--prune); outline:none; box-shadow:0 0 0 3px var
       });
     });
   }
+  /* Ouverture d'une évaluation : le serveur note l'heure à laquelle elle
+     s'affiche. Ouverte avant la clôture, elle reste remettable pendant le
+     délai de grâce de la séance (30 min par défaut, sessions.delai_grace_min).
+     Un échec de cet appel ne bloque rien : la remise reste soumise aux
+     contrôles habituels. */
+  function marquerOuverture(e) {
+    evalu().rpc('ouvrir_etape', { p_session_id: etat.seance.id, p_etape_ref: e.ref })
+      .then(function (r) { if (r && r.data) e.remise_jusqu_a = r.data.remise_jusqu_a; },
+            function () {});
+  }
+
   /* --- Questionnaire --- */
   function panneauQcm(p, tete, e) {
     if (estValidee(e.id)) {
@@ -2128,6 +2140,7 @@ textarea:focus{border-color:var(--prune); outline:none; box-shadow:0 0 0 3px var
 
     p.innerHTML = tete + '<div class="chargement">Chargement du questionnaire…</div>';
     var ouvertA = new Date().toISOString();
+    marquerOuverture(e);
 
     contenu().from('questions').select('id,ref,ordre,type,enonce,propositions,points,groupe,consigne')
       .eq('etape_id', e.id).order('ordre', { ascending: true })
@@ -2830,6 +2843,7 @@ textarea:focus{border-color:var(--prune); outline:none; box-shadow:0 0 0 3px var
       return;
     }
     var ouvertA = new Date().toISOString();
+    marquerOuverture(e);
     p.innerHTML = tete +
       '<p class="muted">Rédigez votre réponse. Elle sera lue et commentée par votre formateur.</p>' +
       '<textarea id="cas" style="min-height:16rem" placeholder="Votre réponse"></textarea>' +
