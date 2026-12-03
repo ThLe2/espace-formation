@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="fr-FR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Espace de formation — Mise à jour proposée par la veille</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Ccircle cx='12' cy='12' r='11' fill='%238C1E70'/%3E%3Cpath d='M7 12l3.5 3.5 6.5-7' stroke='%23fff' stroke-width='2.6' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+<style>
+:root{
+  --prune:#8C1E70; --prune-fonce:#5E1349; --prune-clair:#F4E6EE; --rose:#C77BAA;
+  --gris:#3C3C3C; --gris-moyen:#8A7A85; --trame:#E8DCE5; --fond:#FAF6F8;
+  --rouge:#B3261E; --rouge-clair:#FCEDEC;
+  --sans:-apple-system,BlinkMacSystemFont,"Segoe UI",Helvetica,Arial,sans-serif;
+}
+*{box-sizing:border-box}
+body{margin:0;font-family:var(--sans);color:var(--gris);background:var(--fond);line-height:1.5}
+.bandeau{background:var(--prune-fonce);color:#fff;padding:.7rem 1.2rem}
+.marque{font-weight:700}.marque .perf{color:var(--rose);font-weight:500}
+main{max-width:860px;margin:1.5rem auto;padding:0 1rem}
+.carte{background:#fff;border:1px solid var(--trame);border-radius:10px;padding:1.1rem 1.2rem;margin-bottom:1.2rem}
+h1{font-size:1.25rem;color:var(--prune-fonce);margin:0 0 .3rem}
+.muted{color:var(--gris-moyen);font-size:.87rem}
+.meta{font-size:.8rem;color:var(--gris-moyen)}
+.resume{font-weight:600;color:var(--prune-fonce);margin:.6rem 0 .2rem}
+table{width:100%;border-collapse:collapse;font-size:.9rem;margin:.7rem 0}
+th,td{text-align:left;padding:.4rem .5rem;border-bottom:1px solid var(--trame);vertical-align:top}
+th{font-size:.78rem;text-transform:uppercase;letter-spacing:.04em;color:var(--gris-moyen)}
+.tag{display:inline-block;font-size:.72rem;padding:.05rem .5rem;border-radius:999px;margin-left:.3rem;background:#F4E6EE;color:var(--prune-fonce)}
+.tag.rouge{background:#FBE9EB;color:#B23A48}.tag.vert{background:#E9F5EE;color:#2F7A4F}
+label{display:block;font-size:.8rem;color:var(--gris-moyen);margin:.8rem 0 .2rem}
+input{width:100%;padding:.5rem .6rem;border:1px solid var(--trame);border-radius:7px;font-family:inherit;font-size:.92rem}
+.actions{display:flex;gap:.7rem;flex-wrap:wrap;margin-top:.8rem}
+.btn{border:0;border-radius:7px;padding:.6rem 1.2rem;font-family:inherit;font-size:.92rem;background:var(--prune);color:#fff;cursor:pointer}
+.btn:disabled{background:#C9AABE;cursor:default}
+.btn-secondaire{background:#fff;color:var(--prune);border:1px solid var(--prune)}
+.message{padding:.6rem .8rem;border-radius:7px;font-size:.9rem;margin-top:.8rem}
+.message.err{background:var(--rouge-clair);color:var(--rouge);border-left:4px solid var(--rouge)}
+.message.ok{background:var(--prune-clair);color:var(--prune-fonce);border-left:4px solid var(--prune)}
+a{color:var(--prune)}
+</style>
+</head>
+<body>
+<div class="bandeau"><span class="marque">TMK <span class="perf">Performances</span></span> · Espace de formation</div>
+<main>
+  <div class="carte">
+    <h1>Mise à jour proposée par la veille</h1>
+    <p class="muted">Lien personnel, valable 30 jours. Une validation, par la pédagogie ou la direction, applique
+      immédiatement la mise à jour dans le LMS, avec sa date. La même liste est disponible dans l'administration,
+      onglet « Mises à jour ».</p>
+    <div id="contenu"><p class="muted">Chargement…</p></div>
+  </div>
+</main>
+<script>
+(function () {
+  'use strict';
+  var URL_PROJET = 'https://ibkvyjlglwufxvzxnysa.supabase.co';
+  var CLE = 'sb_publishable_xUfZHSOHf4TnBRRyzU_qJA_TcXIMSKX';
+  var q = new URLSearchParams(location.search);
+  var ID = Number(q.get('id')), JETON = q.get('t') || '';
+  var CHAMPS = {
+    valeur: 'Valeur', date_effet: "Date d'effet", source: 'Source', libelle: 'Libellé', unite: 'Unité',
+    montant_eur: 'Montant (€)', intitule: 'Intitulé', statut: 'Statut', acquis: 'Acquis', attendu: 'Attendu',
+    resultat: 'Résultat', date_attendue: 'Date attendue', date_attendue_libelle: 'Date attendue (libellé)',
+    date_intervenue: 'Date intervenue', source_libelle: 'Source', source_url: 'Lien de la source',
+    verifie_le: 'Vérifié le', module: 'Module', ordre: 'Ordre', da_code: 'Module (code)'
+  };
+  var TABLES = {
+    parametres_actualite: 'Actualité', parametres_epargne: 'Épargne', parametres_sante: 'Santé',
+    parametres_prevoyance: 'Prévoyance', parametres_tns: 'TNS', parametres_parcours: 'Retraite / parcours',
+    pass_annuel: 'PASS annuel'
+  };
+  function $(s) { return document.querySelector(s); }
+  function echappe(t) {
+    return String(t == null ? '' : t).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+  function valeur(v) {
+    if (v === null || v === undefined || v === '') return '<span class="muted">—</span>';
+    if (typeof v === 'number') return echappe(v.toLocaleString('fr-FR', { maximumFractionDigits: 6 }));
+    if (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v)) return echappe(v.split('-').reverse().join('/'));
+    if (typeof v === 'string' && /^https:\/\//.test(v)) return '<a href="' + echappe(v) + '" target="_blank" rel="noopener">' + echappe(v) + '</a>';
+    return echappe(typeof v === 'object' ? JSON.stringify(v) : String(v));
+  }
+  function date(d) {
+    if (!d) return '';
+    var x = new Date(d);
+    return x.toLocaleDateString('fr-FR') + ' ' + x.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+  }
+  function rpc(fn, corps) {
+    return fetch(URL_PROJET + '/rest/v1/rpc/' + fn, {
+      method: 'POST',
+      headers: { apikey: CLE, Authorization: 'Bearer ' + CLE, 'Content-Type': 'application/json' },
+      body: JSON.stringify(corps)
+    }).then(function (r) {
+      return r.text().then(function (t) {
+        var d = null; try { d = t ? JSON.parse(t) : null; } catch (e) { d = t; }
+        if (!r.ok) throw new Error((d && (d.message || d.hint)) || ('Erreur ' + r.status));
+        return d;
+      });
+    });
+  }
+  function erreur(t) { $('#contenu').innerHTML = '<div class="message err">' + echappe(t) + '</div>'; }
+
+  function afficher(p) {
+    var actuel = p.valeurs_actuelles || {}, propose = p.valeurs_proposees || {};
+    var aValider = p.statut === 'à valider';
+    var lignes = Object.keys(propose).map(function (k) {
+      return '<tr><td>' + echappe(CHAMPS[k] || k) + '</td><td>' + valeur(actuel[k]) + '</td><td><strong>' + valeur(propose[k]) + '</strong></td></tr>';
+    }).join('');
+    var sources = (p.sources || []).map(function (s) {
+      return '<li>' + (s.url ? '<a href="' + echappe(s.url) + '" target="_blank" rel="noopener">' + echappe(s.libelle || s.url) + '</a>' : echappe(s.libelle || '')) +
+        (s.nature ? ' <span class="tag">' + echappe(s.nature) + '</span>' : '') + (s.date ? ' · ' + valeur(s.date) : '') +
+        (s.note ? ' — <span class="muted">' + echappe(s.note) + '</span>' : '') + '</li>';
+    }).join('');
+    var etat = aValider ? '<span class="tag rouge">à valider</span>'
+      : '<span class="tag ' + (p.statut === 'appliquée' ? 'vert' : '') + '">' + echappe(p.statut) + '</span>';
+    $('#contenu').innerHTML =
+      '<div class="meta">n° ' + p.id + ' · ' + echappe(TABLES[p.table_cible] || p.table_cible) + ' / <code>' + echappe(p.cle) + '</code> · ' +
+      echappe(p.operation === 'ajouter' ? 'nouvelle ligne' : 'modification') + ' · proposée le ' + date(p.propose_le) + etat + '</div>' +
+      '<p class="resume">' + echappe(p.resume) + '</p>' + (p.motif ? '<p class="muted">' + echappe(p.motif) + '</p>' : '') +
+      '<table><thead><tr><th>Champ</th><th>Actuellement</th><th>Proposé</th></tr></thead><tbody>' + lignes + '</tbody></table>' +
+      (sources ? '<strong>Sources</strong><ul>' + sources + '</ul>' : '') +
+      (p.supports_touches ? '<strong>Supports à revoir après validation</strong><p class="muted" style="white-space:pre-wrap">' + echappe(p.supports_touches) + '</p>' : '') +
+      (aValider
+        ? '<p class="muted">Vous décidez en tant que ' + echappe((p.vous && p.vous.nom) || '') + (p.vous && p.vous.role ? ' (' + echappe(p.vous.role) + ')' : '') + '.</p>' +
+          '<label for="note">Note (obligatoire pour un refus)</label><input id="note" placeholder="Motif du refus, ou remarque sur la validation">' +
+          '<div class="actions"><button class="btn" id="b-valider" type="button">Valider et appliquer</button>' +
+          '<button class="btn btn-secondaire" id="b-refuser" type="button">Refuser</button></div><div id="msg"></div>'
+        : '<div class="message ok">' + echappe(p.statut === 'refusée' ? 'Proposition refusée' : 'Proposition validée') +
+          (p.decide_le ? ' le ' + date(p.decide_le) : '') + (p.decide_par ? ' par ' + echappe(p.decide_par) : '') +
+          (p.applique_le ? ' · appliquée dans le LMS le ' + date(p.applique_le) : '') + '.</div>');
+    if (aValider) {
+      $('#b-valider').addEventListener('click', function () { decider('valider'); });
+      $('#b-refuser').addEventListener('click', function () { decider('refuser'); });
+    }
+  }
+
+  function decider(d) {
+    var note = ($('#note').value || '').trim();
+    if (d === 'refuser' && note.length < 3) { $('#msg').innerHTML = '<div class="message err">Indiquez le motif du refus.</div>'; return; }
+    if (d === 'valider' && !confirm('Valider cette proposition ? La mise à jour sera appliquée immédiatement dans le LMS.')) return;
+    $('#b-valider').disabled = true; $('#b-refuser').disabled = true;
+    rpc('veille_proposition_decider', { p_id: ID, p_decision: d, p_note: note || null, p_lien_jeton: JETON })
+      .then(function () { return charger(); })
+      .catch(function (e) {
+        $('#b-valider').disabled = false; $('#b-refuser').disabled = false;
+        $('#msg').innerHTML = '<div class="message err">' + echappe(e.message) + '</div>';
+      });
+  }
+
+  function charger() {
+    return rpc('veille_proposition_lire', { p_id: ID, p_lien_jeton: JETON }).then(afficher).catch(function (e) { erreur(e.message); });
+  }
+
+  if (!ID || JETON.length < 10) erreur('Lien incomplet : ouvrez le lien reçu par e-mail en entier, ou passez par l\'administration, onglet « Mises à jour ».');
+  else charger();
+})();
+</script>
+</body>
+</html>

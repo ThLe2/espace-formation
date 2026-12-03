@@ -224,6 +224,7 @@ tr.satis-total td{border-top:2px solid var(--prune-fonce);font-weight:700;backgr
     <button data-onglet="modules">Modules</button>
     <button data-onglet="questions">Questions <span class="pastille" id="pastille-questions" hidden></span></button>
     <button data-onglet="remarques">Remarques <span class="pastille" id="pastille-remarques" hidden></span></button>
+    <button data-onglet="veille" id="onglet-veille" hidden>Mises à jour <span class="pastille" id="pastille-veille" hidden></span></button>
   </nav>
 
   <main>
@@ -593,6 +594,21 @@ tr.satis-total td{border-top:2px solid var(--prune-fonce);font-weight:700;backgr
         <div id="liste-remarques"></div>
       </div>
     </section>
+    <section id="vue-veille" hidden>
+      <div class="carte">
+        <h2>Mises à jour proposées par la veille</h2>
+        <p class="sub">Chaque lundi, la veille compare les paramètres du LMS aux sources officielles et dépose ici
+          les mises à jour à faire : points d'actualité et valeurs chiffrées (SMIC, PASS, taux…). Rien n'est modifié
+          tant qu'une personne de la pédagogie ou de la direction n'a pas validé. La validation applique
+          immédiatement la mise à jour dans le LMS, avec sa date ; l'ancienne valeur reste visible ci-dessous.</p>
+        <div class="sous-onglets-q" id="filtres-veille" role="group" aria-label="Filtrer les propositions">
+          <button type="button" data-filtre="0" class="actif">À valider et récentes</button>
+          <button type="button" data-filtre="1">Tout l'historique</button>
+        </div>
+        <div id="msg-veille"></div>
+        <div id="liste-veille"></div>
+      </div>
+    </section>
   </main>
 
 </div>
@@ -917,7 +933,7 @@ tr.satis-total td{border-top:2px solid var(--prune-fonce);font-weight:700;backgr
 
     $('#btn-enroler').addEventListener('click', enroler);
 
-    chargerReferences().then(function () { chargerSeances(); dessinerGroupes(); compterQuestions(); compterRemarques(); });
+    chargerReferences().then(function () { chargerSeances(); dessinerGroupes(); compterQuestions(); compterRemarques(); initVeille(); });
   }
 
   function ouvrirOnglet(nom) {
@@ -933,6 +949,7 @@ tr.satis-total td{border-top:2px solid var(--prune-fonce);font-weight:700;backgr
     $('#vue-modules').hidden = nom !== 'modules';
     $('#vue-questions').hidden = nom !== 'questions';
     $('#vue-remarques').hidden = nom !== 'remarques';
+    $('#vue-veille').hidden = nom !== 'veille';
     if (nom === 'seances') chargerSeances();
     if (nom === 'groupes') dessinerGroupes();
     if (nom === 'stagiaires') chargerStagiaires();
@@ -942,6 +959,7 @@ tr.satis-total td{border-top:2px solid var(--prune-fonce);font-weight:700;backgr
     if (nom === 'modules') { chargerModules(); ceInit(); }
     if (nom === 'questions') chargerQuestions();
     if (nom === 'remarques') chargerRemarques();
+    if (nom === 'veille') chargerVeille();
   }
 
   /* ------------------------------------------------------------------ *
@@ -3268,6 +3286,145 @@ tr.satis-total td{border-top:2px solid var(--prune-fonce);font-weight:700;backgr
           .catch(function (e) { b.disabled = false; alerte('#msg-remarques', e.message); });
       });
     });
+  }
+
+  /* ------------------------------------------------------------------ *
+   * Mises à jour proposées par la veille (pédagogie et direction)
+   * Les propositions vivent dans public.veille_propositions ; la
+   * validation les applique aussitôt dans le LMS (veille_proposition_decider).
+   * ------------------------------------------------------------------ */
+  var VEILLE_TOUS = false, VEILLE_ACCES = false;
+  var VEILLE_TABLES = {
+    parametres_actualite: 'Actualité', parametres_epargne: 'Épargne', parametres_sante: 'Santé',
+    parametres_prevoyance: 'Prévoyance', parametres_tns: 'TNS', parametres_parcours: 'Retraite / parcours',
+    pass_annuel: 'PASS annuel'
+  };
+  var VEILLE_CHAMPS = {
+    valeur: 'Valeur', date_effet: "Date d'effet", source: 'Source', libelle: 'Libellé', unite: 'Unité',
+    montant_eur: 'Montant (€)', intitule: 'Intitulé', statut: 'Statut', acquis: 'Acquis', attendu: 'Attendu',
+    resultat: 'Résultat', date_attendue: 'Date attendue', date_attendue_libelle: 'Date attendue (libellé)',
+    date_intervenue: 'Date intervenue', source_libelle: 'Source', source_url: 'Lien de la source',
+    verifie_le: 'Vérifié le', module: 'Module', ordre: 'Ordre', da_code: 'Module (code)'
+  };
+
+  function initVeille() {
+    return Promise.all([
+      appeler('lms', 'a_role_production', { p_role: 'pedagogique' }),
+      appeler('lms', 'a_role_production', { p_role: 'direction' })
+    ]).then(function (r) {
+      VEILLE_ACCES = r[0] === true || r[1] === true;
+      $('#onglet-veille').hidden = !VEILLE_ACCES;
+      if (!VEILLE_ACCES) return;
+      Array.prototype.forEach.call(document.querySelectorAll('#filtres-veille button'), function (b) {
+        b.addEventListener('click', function () {
+          Array.prototype.forEach.call(document.querySelectorAll('#filtres-veille button'), function (x) {
+            x.classList.toggle('actif', x === b);
+          });
+          VEILLE_TOUS = b.getAttribute('data-filtre') === '1';
+          chargerVeille();
+        });
+      });
+      return compterVeille();
+    }).catch(function () { $('#onglet-veille').hidden = true; });
+  }
+
+  function compterVeille() {
+    return appeler('public', 'veille_propositions_lister', { p_tous: false }).then(function (l) {
+      var n = (l || []).filter(function (p) { return p.statut === 'à valider'; }).length;
+      var p = $('#pastille-veille');
+      p.textContent = n; p.hidden = !n;
+    }).catch(function () {});
+  }
+
+  function veilleValeur(v) {
+    if (v === null || v === undefined || v === '') return '<span class="muted">—</span>';
+    if (typeof v === 'number') return echappe(v.toLocaleString('fr-FR', { maximumFractionDigits: 6 }));
+    if (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v)) return echappe(v.split('-').reverse().join('/'));
+    if (typeof v === 'string' && /^https:\/\//.test(v)) return '<a href="' + echappe(v) + '" target="_blank" rel="noopener">' + echappe(v) + '</a>';
+    return echappe(typeof v === 'object' ? JSON.stringify(v) : String(v));
+  }
+
+  function veilleDate(d) {
+    if (!d) return '';
+    var x = new Date(d);
+    return x.toLocaleDateString('fr-FR') + ' ' + x.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+  }
+
+  function chargerVeille() {
+    if (!VEILLE_ACCES) return;
+    $('#msg-veille').innerHTML = '';
+    $('#liste-veille').innerHTML = '<p class="muted">Chargement…</p>';
+    return appeler('public', 'veille_propositions_lister', { p_tous: VEILLE_TOUS }).then(function (l) {
+      l = l || [];
+      if (!l.length) {
+        $('#liste-veille').innerHTML = '<p class="muted">' + (VEILLE_TOUS ? 'Aucune proposition déposée par la veille.'
+          : 'Aucune mise à jour en attente. La veille dépose ses propositions chaque lundi matin.') + '</p>';
+        return;
+      }
+      $('#liste-veille').innerHTML = l.map(dessinerProposition).join('');
+      Array.prototype.forEach.call(document.querySelectorAll('#liste-veille [data-decider]'), function (b) {
+        b.addEventListener('click', function () { deciderVeille(b); });
+      });
+    }).catch(function (e) {
+      $('#liste-veille').innerHTML = '<div class="message err">' + echappe(e.message) + '</div>';
+    }).then(compterVeille);
+  }
+
+  function dessinerProposition(p) {
+    var actuel = p.valeurs_actuelles || {}, propose = p.valeurs_proposees || {};
+    var aValider = p.statut === 'à valider';
+    var tag = { 'à valider': '<span class="tag rouge">à valider</span>', 'appliquée': '<span class="tag vert">appliquée</span>',
+                'refusée': '<span class="tag">refusée</span>', 'validée': '<span class="tag">validée</span>' }[p.statut] || '';
+    var lignes = Object.keys(propose).map(function (k) {
+      return '<tr><td>' + echappe(VEILLE_CHAMPS[k] || k) + '</td><td>' + veilleValeur(actuel[k]) +
+             '</td><td><strong>' + veilleValeur(propose[k]) + '</strong></td></tr>';
+    }).join('');
+    var sources = (p.sources || []).map(function (s) {
+      return '<li>' + (s.url ? '<a href="' + echappe(s.url) + '" target="_blank" rel="noopener">' + echappe(s.libelle || s.url) + '</a>' : echappe(s.libelle || '')) +
+        (s.nature ? ' <span class="tag">' + echappe(s.nature) + '</span>' : '') +
+        (s.date ? ' · ' + veilleValeur(s.date) : '') + (s.note ? ' — <span class="muted">' + echappe(s.note) + '</span>' : '') + '</li>';
+    }).join('');
+    var decision = !aValider && p.decide_le
+      ? '<p class="muted" style="margin-top:.5rem">' + echappe(p.statut === 'refusée' ? 'Refusée' : 'Validée') + ' le ' + veilleDate(p.decide_le) +
+        (p.decide_par ? ' par ' + echappe(p.decide_par) : '') + (p.decide_via ? ' (' + echappe(p.decide_via) + ')' : '') +
+        (p.applique_le ? ' · appliquée le ' + veilleDate(p.applique_le) : '') +
+        (p.note_decision ? ' — « ' + echappe(p.note_decision) + ' »' : '') + '</p>'
+      : '';
+    return '<div class="q-carte ' + (aValider ? 'a-traiter' : 'repondue') + '">' +
+      '<div class="meta">n° ' + p.id + ' · ' + echappe(VEILLE_TABLES[p.table_cible] || p.table_cible) + ' / <code>' + echappe(p.cle) + '</code> · ' +
+      echappe(p.operation === 'ajouter' ? 'nouvelle ligne' : 'modification') + ' · proposée le ' + veilleDate(p.propose_le) + ' ' + tag + '</div>' +
+      '<div class="question"><strong>' + echappe(p.resume) + '</strong>' + (p.motif ? '<br><span class="muted">' + echappe(p.motif) + '</span>' : '') + '</div>' +
+      '<table style="width:100%;border-collapse:collapse;font-size:.88rem;margin:.5rem 0"><thead><tr>' +
+      '<th style="text-align:left">Champ</th><th style="text-align:left">Actuellement</th><th style="text-align:left">Proposé</th></tr></thead><tbody>' +
+      lignes + '</tbody></table>' +
+      (sources ? '<div style="font-size:.85rem"><strong>Sources</strong><ul style="margin:.2rem 0 .4rem 1.1rem;padding:0">' + sources + '</ul></div>' : '') +
+      (p.supports_touches ? '<div style="font-size:.85rem"><strong>Supports à revoir après validation</strong><div class="muted" style="white-space:pre-wrap">' + echappe(p.supports_touches) + '</div></div>' : '') +
+      decision +
+      (aValider
+        ? '<div style="margin-top:.6rem"><label for="veille-note-' + p.id + '">Note (obligatoire pour un refus)</label>' +
+          '<input id="veille-note-' + p.id + '" placeholder="Motif du refus, ou remarque sur la validation"></div>' +
+          '<div class="actions"><button class="btn" type="button" data-decider="valider" data-id="' + p.id + '">Valider et appliquer</button> ' +
+          '<button class="btn btn-secondaire" type="button" data-decider="refuser" data-id="' + p.id + '">Refuser</button></div>' +
+          '<div id="veille-msg-' + p.id + '"></div>'
+        : '') +
+      '</div>';
+  }
+
+  function deciderVeille(b) {
+    var id = Number(b.getAttribute('data-id')), decision = b.getAttribute('data-decider');
+    var note = ($('#veille-note-' + id).value || '').trim();
+    if (decision === 'refuser' && note.length < 3) { alerte('#veille-msg-' + id, 'Indiquez le motif du refus.'); return; }
+    if (decision === 'valider' && !confirm('Valider la proposition n° ' + id + ' ? La mise à jour sera appliquée immédiatement dans le LMS.')) return;
+    Array.prototype.forEach.call(document.querySelectorAll('[data-id="' + id + '"]'), function (x) { x.disabled = true; });
+    appeler('public', 'veille_proposition_decider', { p_id: id, p_decision: decision, p_note: note || null })
+      .then(function (p) {
+        alerte('#msg-veille', 'Proposition n° ' + id + (p && p.statut === 'appliquée' ? ' validée et appliquée dans le LMS.' : ' refusée.'), 'ok');
+        return chargerVeille();
+      })
+      .catch(function (e) {
+        Array.prototype.forEach.call(document.querySelectorAll('[data-id="' + id + '"]'), function (x) { x.disabled = false; });
+        alerte('#veille-msg-' + id, e.message);
+      });
   }
 
   var FILTRE_Q = 'a_traiter';
