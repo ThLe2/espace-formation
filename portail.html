@@ -272,7 +272,9 @@ textarea:focus{border-color:var(--prune); outline:none; box-shadow:0 0 0 3px var
     @media (max-width: 640px) { .dlg-ligne { width: 100%; } .dlg-ligne textarea.dlg-saisie { min-width: 0; } }
     /* Saisie en lettre (01/12/2026) : un bloc par paragraphe, placé à gauche,
        au centre ou dans la moitié droite de la page, pour juger la mise en page. */
-    .lettre { border: 1px solid var(--trame, #E8DCE5); border-radius: 10px; background: #fff;
+    /* div.lettre[data-ref] et non .lettre : la pastille A, B, C de l'appariement
+       porte aussi la classe lettre (correctif du 03/12/2026). */
+    div.lettre[data-ref] { border: 1px solid var(--trame, #E8DCE5); border-radius: 10px; background: #fff;
               padding: 1rem 1.2rem .7rem; display: flex; flex-direction: column; gap: .3rem; }
     .lt-bloc { display: flex; align-items: flex-start; gap: .45rem; }
     .lt-outils { flex: 0 0 auto; display: flex; gap: 2px; padding-top: .3rem; opacity: .45; }
@@ -745,7 +747,7 @@ textarea:focus{border-color:var(--prune); outline:none; box-shadow:0 0 0 3px var
   }
   function brancherLettres(p) {
     var correcteur = ((etat.courante && etat.courante.regle) || {}).correcteur;
-    Array.prototype.forEach.call(p.querySelectorAll('.lettre'), function (box) {
+    Array.prototype.forEach.call(p.querySelectorAll('div.lettre[data-ref]'), function (box) {
       var valeur = p.querySelector('textarea.lt-valeur[name="' + box.getAttribute('data-ref') + '"]');
       function ajuster(t) { t.style.height = 'auto'; t.style.height = (t.scrollHeight + 2) + 'px'; }
       function synchro() {
