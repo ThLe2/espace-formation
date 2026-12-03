@@ -1,0 +1,1886 @@
+<!DOCTYPE html>
+<html lang="fr">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Espace de formation — Paramètres des formations</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,500;9..144,600;9..144,700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <style>
+:root{
+--tmk-prune:#8C1E70; --tmk-prune-dark:#5E1349; --tmk-prune-light:#B83A93;
+--tmk-charbon:#283C28; --tmk-gris:#3C3C3C; --tmk-or:#C9A961;
+--bg:#FAF7F5; --bg-card:#FFFFFF; --bg-soft:#F4EEF1; --border:#E8DCE3;
+--text:#2A2024; --text-muted:#6B5B62;
+--shadow-sm:0 1px 2px rgba(140,30,112,.06);
+--shadow:0 4px 16px rgba(140,30,112,.08),0 1px 3px rgba(140,30,112,.06);
+--shadow-lg:0 16px 40px rgba(140,30,112,.12);
+--radius-sm:6px; --radius:12px; --radius-lg:20px;
+}
+*{margin:0;padding:0;box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{font-family:'Inter',-apple-system,sans-serif;background:var(--bg);color:var(--text);line-height:1.5;min-height:100vh;
+background-image:radial-gradient(circle at 20% 0%,rgba(140,30,112,.04),transparent 40%),radial-gradient(circle at 80% 100%,rgba(40,60,40,.03),transparent 40%);}
+/* LOGIN */
+.login-screen{min-height:100vh;display:flex;align-items:center;justify-content:center;padding:24px}
+.login-card{background:#fff;border-radius:var(--radius-lg);padding:48px 40px;max-width:420px;width:100%;box-shadow:var(--shadow-lg);border:1px solid var(--border)}
+.login-brand{text-align:center;margin-bottom:32px}
+.login-brand-mark{width:56px;height:56px;background:linear-gradient(135deg,var(--tmk-prune),var(--tmk-prune-dark));border-radius:14px;margin:0 auto 16px;display:flex;align-items:center;justify-content:center;color:#fff;font-family:'Fraunces',serif;font-weight:600;font-size:24px;box-shadow:0 6px 18px rgba(140,30,112,.25)}
+.login-brand-name{font-family:'Fraunces',serif;font-size:22px;font-weight:600;color:var(--tmk-charbon)}
+.login-brand-sub{font-size:12px;color:var(--text-muted);letter-spacing:1.5px;text-transform:uppercase;margin-top:4px}
+.login-title{font-family:'Fraunces',serif;font-size:18px;font-weight:500;color:var(--tmk-charbon);margin-bottom:6px;text-align:center}
+.login-sub{font-size:13px;color:var(--text-muted);text-align:center;margin-bottom:24px}
+.login-field{margin-bottom:14px}
+.login-field label{display:block;font-size:11px;font-weight:600;color:var(--text-muted);text-transform:uppercase;letter-spacing:.5px;margin-bottom:6px}
+.login-field input{width:100%;padding:12px 14px;border:1.5px solid var(--border);border-radius:var(--radius-sm);font-family:inherit;font-size:14px;color:var(--text)}
+.login-field input:focus{outline:none;border-color:var(--tmk-prune);box-shadow:0 0 0 3px rgba(140,30,112,.1)}
+.login-error{background:#FFEEEE;color:#A02020;padding:10px 14px;border-radius:var(--radius-sm);font-size:13px;margin-bottom:14px;border-left:3px solid #A02020;display:none}
+.login-error.show{display:block}
+/* APP */
+.app{max-width:1280px;margin:0 auto;padding:24px;display:none}
+.app.show{display:block}
+.header{background:linear-gradient(135deg,var(--tmk-prune),var(--tmk-prune-dark));border-radius:var(--radius-lg);padding:32px 40px;margin-bottom:20px;color:#fff;box-shadow:var(--shadow-lg);position:relative;overflow:hidden}
+.header::before{content:'';position:absolute;top:-50%;right:-10%;width:400px;height:400px;background:radial-gradient(circle,rgba(201,169,97,.18),transparent 70%);border-radius:50%}
+.header-row{display:flex;justify-content:space-between;align-items:flex-start;position:relative;z-index:1;flex-wrap:wrap;gap:16px}
+.header-content{flex:1;min-width:280px}
+.header-badge{display:inline-block;font-size:11px;font-weight:600;letter-spacing:2px;text-transform:uppercase;color:var(--tmk-or);margin-bottom:8px}
+.header h1{font-family:'Fraunces',serif;font-weight:600;font-size:28px;letter-spacing:-.02em;line-height:1.2;margin-bottom:6px}
+.header p{opacity:.92;font-size:14px;max-width:600px}
+.header-user{display:flex;flex-direction:column;align-items:flex-end;gap:6px;font-size:13px}
+.header-user-email{opacity:.85}
+.btn-logout{background:rgba(255,255,255,.15);border:1px solid rgba(255,255,255,.25);color:#fff;padding:8px 14px;border-radius:6px;cursor:pointer;font-size:12px;font-weight:500;font-family:inherit}
+.btn-logout:hover{background:rgba(255,255,255,.25)}
+/* ONGLETS */
+.tabs{display:flex;gap:4px;background:var(--bg-soft);padding:5px;border-radius:var(--radius);margin-bottom:20px;flex-wrap:wrap}
+.tab{flex:1;min-width:130px;padding:12px 16px;border:none;background:transparent;font-family:inherit;font-size:14px;font-weight:600;color:var(--text-muted);border-radius:var(--radius-sm);cursor:pointer;transition:all .15s ease;position:relative}
+.tab:hover{color:var(--tmk-prune)}
+.tab.active{background:#fff;color:var(--tmk-prune-dark);box-shadow:var(--shadow)}
+.tab .soon{font-size:9px;font-weight:700;letter-spacing:.5px;text-transform:uppercase;color:var(--tmk-or);margin-left:6px;vertical-align:middle}
+.panel{display:none}
+.panel.active{display:block}
+.grid{display:grid;grid-template-columns:1fr 320px;gap:24px;align-items:start}
+@media(max-width:960px){.grid{grid-template-columns:1fr}}
+.card{background:var(--bg-card);border:1px solid var(--border);border-radius:var(--radius);padding:24px 28px;margin-bottom:18px;box-shadow:var(--shadow-sm)}
+.card-header{display:flex;align-items:center;gap:12px;margin-bottom:20px;padding-bottom:14px;border-bottom:1px solid var(--border)}
+.card-num{width:30px;height:30px;background:var(--tmk-prune);color:#fff;border-radius:50%;display:flex;align-items:center;justify-content:center;font-weight:600;font-size:13px;flex-shrink:0}
+.card-title{font-family:'Fraunces',serif;font-size:19px;font-weight:600;color:var(--tmk-charbon)}
+.card-subtitle{font-size:12px;color:var(--text-muted);margin-top:2px}
+.form-row{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-bottom:12px}
+.form-row.three{grid-template-columns:1fr 1fr 1fr}
+.form-row.full{grid-template-columns:1fr}
+@media(max-width:600px){.form-row,.form-row.three{grid-template-columns:1fr}}
+.form-field{display:flex;flex-direction:column;gap:5px}
+.form-field label{font-size:11px;font-weight:600;color:var(--text-muted);text-transform:uppercase;letter-spacing:.5px}
+.form-field input{padding:10px 13px;border:1.5px solid var(--border);border-radius:var(--radius-sm);font-family:inherit;font-size:14px;font-variant-numeric:tabular-nums;background:#fff;color:var(--text)}
+.form-field input:focus{outline:none;border-color:var(--tmk-prune);box-shadow:0 0 0 3px rgba(140,30,112,.1)}
+.form-field input:hover:not(:focus){border-color:var(--tmk-prune-light)}
+.form-field input:read-only{background:#f5f0f3;color:var(--text-muted);cursor:not-allowed}
+.subsection{margin:20px 0 12px;padding-bottom:6px;border-bottom:1px dashed var(--border)}
+.subsection-title{font-size:11px;font-weight:700;color:var(--tmk-prune);text-transform:uppercase;letter-spacing:1.5px}
+.tranche-row{display:grid;grid-template-columns:70px 1fr 1fr;gap:12px;align-items:center;margin-bottom:8px;padding:10px 14px;background:var(--bg-soft);border-radius:var(--radius-sm)}
+.tranche-row .tmi-badge{background:var(--tmk-prune);color:#fff;padding:4px 10px;border-radius:20px;font-weight:600;font-size:13px;text-align:center}
+.tranche-row input{padding:8px 10px;border:1px solid var(--border);border-radius:4px;font-size:13px;font-family:inherit;font-variant-numeric:tabular-nums;background:#fff}
+.tranche-row .label{font-size:10px;color:var(--text-muted);text-transform:uppercase;font-weight:600;margin-bottom:3px;display:block}
+/* ACCORDÉON */
+.accordion{border:1px solid var(--border);border-radius:var(--radius-sm);margin-bottom:12px;overflow:hidden;background:#fff}
+.accordion-head{display:flex;align-items:center;justify-content:space-between;padding:14px 18px;background:var(--bg-soft);cursor:pointer;user-select:none;transition:background .15s ease;border:none;width:100%;font-family:inherit;text-align:left}
+.accordion-head:hover{background:#EDE1E7}
+.accordion-head-title{font-size:13px;font-weight:600;color:var(--tmk-prune);letter-spacing:.3px;display:flex;align-items:center;gap:10px}
+.accordion-head-title::before{content:'';width:6px;height:6px;background:var(--tmk-prune);border-radius:50%;flex-shrink:0}
+.accordion-chevron{color:var(--tmk-prune);font-size:14px;transition:transform .2s ease}
+.accordion.open .accordion-chevron{transform:rotate(180deg)}
+.accordion-body{max-height:0;overflow:hidden;transition:max-height .25s ease,padding .25s ease;padding:0 18px}
+.accordion.open .accordion-body{max-height:1200px;padding:18px}
+.accordion-help{font-size:12px;color:var(--text-muted);margin-bottom:14px;line-height:1.55;padding:10px 12px;background:var(--bg-soft);border-radius:var(--radius-sm);border-left:3px solid var(--tmk-prune-light)}
+/* SIDEBAR */
+.sidebar{position:sticky;top:24px}
+@media(max-width:960px){.sidebar{position:static}}
+.sidebar-card{background:var(--bg-card);border:1px solid var(--border);border-radius:var(--radius);padding:22px;box-shadow:var(--shadow)}
+.sidebar-card h3{font-family:'Fraunces',serif;font-size:17px;font-weight:600;color:var(--tmk-charbon);margin-bottom:6px}
+.sidebar-card p{font-size:12px;color:var(--text-muted);margin-bottom:16px;line-height:1.6}
+.btn{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;padding:13px 18px;border:none;border-radius:var(--radius-sm);font-family:inherit;font-size:14px;font-weight:600;cursor:pointer;transition:all .2s ease;text-decoration:none;margin-bottom:8px}
+.btn-primary{background:var(--tmk-prune);color:#fff;box-shadow:0 4px 12px rgba(140,30,112,.25)}
+.btn-primary:hover:not(:disabled){background:var(--tmk-prune-dark);transform:translateY(-1px)}
+.btn-primary:disabled{opacity:.5;cursor:not-allowed}
+.btn-ghost{background:#fff;color:var(--tmk-prune-dark);border:1.5px solid var(--tmk-prune)}
+.btn-ghost:hover{background:var(--bg-soft)}
+.year-banner{background:linear-gradient(135deg,var(--tmk-or),#b8965a);color:#fff;padding:14px 18px;border-radius:var(--radius-sm);margin-bottom:18px;display:flex;align-items:center;gap:12px}
+.year-banner-icon{font-size:24px}
+.year-banner-label{font-size:10px;opacity:.9;text-transform:uppercase;letter-spacing:1px;font-weight:600}
+.year-banner-value{font-family:'Fraunces',serif;font-size:22px;font-weight:600;line-height:1}
+.computed{margin-top:18px;padding:12px 14px;background:var(--bg-soft);border-radius:var(--radius-sm);border-left:3px solid var(--tmk-prune)}
+.computed-title{font-size:10px;font-weight:700;color:var(--tmk-prune);text-transform:uppercase;letter-spacing:1px;margin-bottom:6px}
+.computed-line{display:flex;justify-content:space-between;padding:3px 0;font-size:12px;font-variant-numeric:tabular-nums}
+.computed-line span:first-child{color:var(--text-muted)}
+.computed-line span:last-child{color:var(--tmk-charbon);font-weight:600}
+.note{background:#FFF8E1;border-left:3px solid var(--tmk-or);padding:11px 14px;border-radius:var(--radius-sm);margin:14px 0;font-size:12px;color:var(--tmk-charbon);line-height:1.5}
+.last-update{font-size:11px;color:var(--text-muted);margin-top:14px;padding:10px 12px;background:var(--bg-soft);border-radius:var(--radius-sm)}
+.last-update strong{color:var(--tmk-charbon)}
+/* RETRAITE */
+.pass-row{display:grid;grid-template-columns:120px 1fr auto;gap:12px;align-items:center;margin-bottom:8px;padding:8px 12px;background:var(--bg-soft);border-radius:var(--radius-sm)}
+.pass-row .yr{font-weight:600;color:var(--tmk-prune-dark);font-variant-numeric:tabular-nums}
+.pass-row input{padding:8px 10px;border:1px solid var(--border);border-radius:4px;font-size:14px;font-family:inherit;font-variant-numeric:tabular-nums;background:#fff}
+.pass-row .del{background:transparent;border:none;color:var(--tmk-prune-light);cursor:pointer;font-size:18px;padding:0 6px}
+.addrow{display:grid;grid-template-columns:120px 1fr auto;gap:12px;align-items:end;margin-top:12px;padding-top:12px;border-top:1px dashed var(--border)}
+.mini-lab{font-size:10px;color:var(--text-muted);text-transform:uppercase;font-weight:600;margin-bottom:3px;display:block}
+.actionbar{position:sticky;bottom:0;background:rgba(250,247,245,.94);border-top:1px solid var(--border);padding:14px 4px;display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;margin-top:8px}
+.actionbar .btn{width:auto;margin:0}
+.lastup{font-size:12px;color:var(--text-muted)}
+.lastup strong{color:var(--tmk-charbon)}
+/* PLACEHOLDER (Santé / Prévoyance) */
+.placeholder{background:var(--bg-card);border:1px dashed var(--tmk-prune-light);border-radius:var(--radius);padding:40px;text-align:center;box-shadow:var(--shadow-sm)}
+.placeholder .ic{font-size:40px;margin-bottom:12px}
+.placeholder h3{font-family:'Fraunces',serif;font-size:20px;color:var(--tmk-charbon);margin-bottom:8px}
+.placeholder p{font-size:13px;color:var(--text-muted);max-width:520px;margin:0 auto 6px;line-height:1.6}
+.placeholder code{background:var(--bg-soft);padding:2px 7px;border-radius:5px;color:var(--tmk-prune-dark);font-size:12px}
+/* DIVERS */
+.toast{position:fixed;bottom:24px;right:24px;background:var(--tmk-charbon);color:#fff;padding:14px 20px;border-radius:var(--radius-sm);box-shadow:var(--shadow-lg);font-size:14px;opacity:0;transform:translateY(20px);transition:all .3s ease;pointer-events:none;z-index:1000}
+.toast.show{opacity:1;transform:translateY(0)}
+.toast.success{border-left:4px solid #6BCB77}
+.toast.error{background:#5E1349;border-left:4px solid #FF6B6B}
+.loader{display:none;position:fixed;inset:0;background:rgba(250,247,245,.9);z-index:1000;align-items:center;justify-content:center;flex-direction:column;gap:14px}
+.loader.show{display:flex}
+.loader-spinner{width:42px;height:42px;border:3px solid var(--bg-soft);border-top-color:var(--tmk-prune);border-radius:50%;animation:spin .8s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+.loader-text{font-size:13px;color:var(--text-muted)}
+.dr-table{width:100%;border-collapse:collapse;font-size:12.5px;}
+.dr-table th{background:var(--bg-soft);color:var(--tmk-prune-dark);font-weight:600;padding:8px 6px;text-align:left;font-size:11px;text-transform:uppercase;letter-spacing:.3px;border-bottom:1px solid var(--border);}
+.dr-table td{padding:4px 5px;border-bottom:1px solid var(--border);vertical-align:middle;}
+.dr-table td.num{text-align:center;color:var(--text-muted);font-weight:600;}
+.dr-table input{width:100%;padding:6px 7px;border:1px solid var(--border);border-radius:5px;font-family:inherit;font-size:12.5px;background:#fff;color:var(--text);}
+.dr-table input:focus{outline:none;border-color:var(--tmk-prune);box-shadow:0 0 0 2px rgba(140,30,112,.1);}
+.dr-table input.mini{text-align:center;font-variant-numeric:tabular-nums;}
+.dr-table .del{background:transparent;border:none;color:var(--tmk-prune-light);cursor:pointer;font-size:16px;padding:2px 4px;}
+/* --- Onglet Santé : saisie datée --- */
+.form-field input.sf-mod{border-color:var(--tmk-or);background:#FFFBF0}
+.sf-hint{display:none;font-size:10.5px;color:var(--tmk-or);font-weight:600;margin-top:3px}
+.sf-hint.on{display:block}
+.sr-tools{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:14px;padding-bottom:12px;border-bottom:1px dashed var(--border)}
+.sr-tools input[type=date]{padding:8px 11px;border:1.5px solid var(--border);border-radius:var(--radius-sm);font-family:inherit;font-size:13px}
+.sr-line{border:1px solid var(--border);border-radius:var(--radius-sm);padding:14px 16px;margin-bottom:10px;background:var(--bg-soft)}
+.sr-head{font-size:13.5px;font-weight:600;color:var(--tmk-prune-dark);margin-bottom:3px}
+.sr-cle{font-weight:400;font-size:11px;color:var(--text-muted)}
+.sr-val{font-size:14px;font-variant-numeric:tabular-nums;margin-bottom:10px;color:var(--text)}
+.sr-arrow{color:var(--tmk-prune);font-weight:700;margin:0 4px}
+.sr-choice{display:flex;gap:18px;flex-wrap:wrap;margin-bottom:10px}
+.sr-choice label{font-size:12.5px;color:var(--text);display:flex;align-items:center;gap:6px;cursor:pointer}
+.sr-fields{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.sr-fields input{padding:8px 11px;border:1.5px solid var(--border);border-radius:var(--radius-sm);font-family:inherit;font-size:13px;min-width:220px}
+.sr-lab{font-size:10.5px;font-weight:600;color:var(--text-muted);text-transform:uppercase;letter-spacing:.5px}
+.sr-note{font-size:11.5px;color:var(--text-muted);font-style:italic}
+#santeResult{margin-bottom:18px}
+.sres-title{font-family:'Fraunces',serif;font-size:15px;color:var(--tmk-charbon);margin:0 0 8px}
+.sres-line{padding:10px 14px;border-radius:var(--radius-sm);font-size:12.5px;margin-bottom:6px;line-height:1.55}
+.sres-line.ok{background:#EFF7F0;border-left:3px solid #2E7D32;color:#1B5E20}
+.sres-line.err{background:#FDEEEE;border-left:3px solid #A02020;color:#7A1616}
+#santeAvertissement:empty{display:none!important}
+.footer-info{text-align:center;margin-top:32px;padding:18px;font-size:11px;color:var(--text-muted)}
+.footer-info strong{color:var(--tmk-prune);font-weight:600}
+</style>
+</head>
+
+<body>
+  <div class="loader" id="loader">
+    <div class="loader-spinner"></div>
+    <div class="loader-text" id="loaderText">Chargement…</div>
+  </div>
+  <!-- LOGIN -->
+  <div class="login-screen" id="loginScreen">
+    <div class="login-card">
+      <div class="login-brand">
+        <div class="login-brand-mark">T</div>
+        <div class="login-brand-name">TMK Performances</div>
+        <div class="login-brand-sub">Espace Formateur</div>
+      </div>
+      <div class="login-title">Paramètres des formations</div>
+      <div class="login-sub">Connecte-toi pour mettre à jour les données de formation.</div>
+      <div class="login-error" id="loginError"></div>
+      <form id="loginForm">
+        <div class="login-field"><label>Email</label><input type="email" id="loginEmail" required autocomplete="username"></div>
+        <div class="login-field"><label>Mot de passe</label><input type="password" id="loginPassword" required autocomplete="current-password"></div>
+        <button type="submit" class="btn btn-primary" style="margin-top:8px">Se connecter</button>
+      </form>
+    </div>
+  </div>
+  <!-- APP -->
+  <div class="app" id="app">
+    <header class="header">
+      <div class="header-row">
+        <div class="header-content">
+          <div class="header-badge">Espace Formateur · Paramètres</div>
+          <h1>Paramètres des formations</h1>
+          <p>Fiscalité, retraite, santé, prévoyance — mise à jour centralisée. Toute modification est répercutée sur les fiches et simulateurs des stagiaires.</p>
+        </div>
+        <div class="header-user">
+          <div class="header-user-email" id="userEmail">—</div>
+          <a class="btn-logout" href="admin.html" style="text-decoration:none">← Administration</a>
+          <button class="btn-logout" onclick="seDeconnecter()">Se déconnecter</button>
+        </div>
+      </div>
+    </header>
+    <!-- ONGLETS -->
+    <div class="tabs">
+      <button class="tab active" data-tab="fiscalite" onclick="switchTab('fiscalite')">Fiscalité</button>
+      <button class="tab" data-tab="retraite" onclick="switchTab('retraite')">Retraite</button>
+      <button class="tab" data-tab="duree-ref" onclick="switchTab('duree-ref')">Durée de réf.</button>
+      <button class="tab" data-tab="sante" onclick="switchTab('sante')">Santé</button>
+      <button class="tab" data-tab="prevoyance" onclick="switchTab('prevoyance')">Prévoyance</button>
+    <button class="tab" data-tab="epargne" onclick="switchTab('epargne')">Épargne</button>
+      <button class="tab" data-tab="tns" onclick="switchTab('tns')">TNS</button>
+      <a class="tab" href="admin.html#veille" style="text-decoration:none">Mises à jour proposées</a>
+    </div>
+    <!-- ============ PANEL FISCALITÉ ============ -->
+    <div class="panel active" id="panel-fiscalite">
+      <div class="grid">
+        <main>
+          <div class="card">
+            <div class="card-header">
+              <div class="card-num">1</div>
+              <div>
+                <div class="card-title">Année d'imposition</div>
+                <div class="card-subtitle">Précise l'année du barème (ex : 2026 sur revenus 2025)</div>
+              </div>
+            </div>
+            <div class="form-row">
+              <div class="form-field"><label>Année du barème</label><input type="number" id="annee" min="2020" max="2099"></div>
+              <div class="form-field"><label>Année des revenus concernés</label><input type="number" id="anneeRevenus" min="2019" max="2098"></div>
+            </div>
+          </div>
+          <div class="card">
+            <div class="card-header">
+              <div class="card-num">2</div>
+              <div>
+                <div class="card-title">Barème progressif de l'IRPP</div>
+                <div class="card-subtitle">Seuils de quotient familial et taux marginaux d'imposition</div>
+              </div>
+            </div>
+            <div class="tranche-row">
+              <div class="tmi-badge">0 %</div>
+              <div class="form-field"><span class="label">Jusqu'à</span><input type="number" id="seuil1"></div>
+              <div></div>
+            </div>
+            <div class="tranche-row">
+              <div class="tmi-badge">11 %</div>
+              <div class="form-field"><span class="label">De (auto)</span><input type="number" id="seuil1b" readonly></div>
+              <div class="form-field"><span class="label">À</span><input type="number" id="seuil2"></div>
+            </div>
+            <div class="tranche-row">
+              <div class="tmi-badge">30 %</div>
+              <div class="form-field"><span class="label">De (auto)</span><input type="number" id="seuil2b" readonly></div>
+              <div class="form-field"><span class="label">À</span><input type="number" id="seuil3"></div>
+            </div>
+            <div class="tranche-row">
+              <div class="tmi-badge">41 %</div>
+              <div class="form-field"><span class="label">De (auto)</span><input type="number" id="seuil3b" readonly></div>
+              <div class="form-field"><span class="label">À</span><input type="number" id="seuil4"></div>
+            </div>
+            <div class="tranche-row">
+              <div class="tmi-badge">45 %</div>
+              <div class="form-field"><span class="label">À partir de (auto)</span><input type="number" id="seuil4b" readonly></div>
+              <div></div>
+            </div>
+            <div class="note">Les bornes basses se mettent à jour automatiquement (+1 €). Les <strong>constantes des formules de calcul rapide</strong> sont calculées automatiquement et affichées dans l'encart de droite.</div>
+          </div>
+          <div class="card">
+            <div class="card-header">
+              <div class="card-num">3</div>
+              <div>
+                <div class="card-title">Décote</div>
+                <div class="card-subtitle">Réduction d'impôt automatique pour les faibles revenus imposables</div>
+              </div>
+            </div>
+            <div class="subsection">
+              <div class="subsection-title">Déclaration individuelle</div>
+            </div>
+            <div class="form-row">
+              <div class="form-field"><label>Seuil d'application (IR brut &lt;)</label><input type="number" id="decoteSeuilIndiv"></div>
+              <div class="form-field"><label>Constante forfaitaire</label><input type="number" id="decoteForfIndiv"></div>
+            </div>
+            <div class="subsection">
+              <div class="subsection-title">Déclaration commune</div>
+            </div>
+            <div class="form-row">
+              <div class="form-field"><label>Seuil d'application (IR brut &lt;)</label><input type="number" id="decoteSeuilCouple"></div>
+              <div class="form-field"><label>Constante forfaitaire</label><input type="number" id="decoteForfCouple"></div>
+            </div>
+            <div class="form-row full">
+              <div class="form-field"><label>Taux à déduire (%)</label><input type="number" id="decoteTaux" step="0.01"></div>
+            </div>
+          </div>
+          <div class="card">
+            <div class="card-header">
+              <div class="card-num">4</div>
+              <div>
+                <div class="card-title">Plafonnement du quotient familial</div>
+                <div class="card-subtitle">Limites annuelles de l'avantage fiscal procuré par les demi-parts</div>
+              </div>
+            </div>
+            <div class="form-row three">
+              <div class="form-field"><label>Cas général (par demi-part)</label><input type="number" id="plafondQF"></div>
+              <div class="form-field"><label>Quart de part (garde alternée)</label><input type="number" id="plafondQFQuart"></div>
+              <div class="form-field"><label>Parent isolé (1ère part / 1er enfant)</label><input type="number" id="plafondParentIsole"></div>
+            </div>
+            <div class="form-row">
+              <div class="form-field"><label>Pers. ayant élevé un enfant ≥ 5 ans</label><input type="number" id="plafondVeuf"></div>
+              <div class="form-field"><label>Anciens combattants / CMI invalidité</label><input type="number" id="plafondInvalidite"></div>
+            </div>
+          </div>
+          <div class="card">
+            <div class="card-header">
+              <div class="card-num">5</div>
+              <div>
+                <div class="card-title">Abattements et déductions</div>
+                <div class="card-subtitle">Paramètres par catégorie — cliquer sur un bloc pour le déplier</div>
+              </div>
+            </div>
+            <div class="accordion open" id="acc-divers">
+              <button type="button" class="accordion-head" onclick="toggleAcc('acc-divers')">
+                <span class="accordion-head-title">Frais professionnels &amp; pension enfant majeur</span><span class="accordion-chevron">▾</span></button>
+              <div class="accordion-body">
+                <div class="form-row">
+                  <div class="form-field"><label>Abattement frais professionnels (%)</label><input type="number" id="abattementFP" step="0.01"></div>
+                  <div class="form-field"><label>Plafond pension alimentaire enfant majeur (€)</label><input type="number" id="plafondPension"></div>
+                </div>
+              </div>
+            </div>
+            <div class="accordion" id="acc-sal">
+              <button type="button" class="accordion-head" onclick="toggleAcc('acc-sal')">
+                <span class="accordion-head-title">Abattement 10 % — Salaires</span><span class="accordion-chevron">▾</span></button>
+              <div class="accordion-body">
+                <div class="accordion-help">Abattement automatique appliqué sur les salaires, encadré par un plancher et un plafond fixés chaque année.</div>
+                <div class="form-row three">
+                  <div class="form-field"><label>Taux (%)</label><input type="number" id="abatSalTaux" step="0.01"></div>
+                  <div class="form-field"><label>Plancher (€)</label><input type="number" id="abatSalPlancher"></div>
+                  <div class="form-field"><label>Plafond / personne (€)</label><input type="number" id="abatSalPlafond"></div>
+                </div>
+              </div>
+            </div>
+            <div class="accordion" id="acc-pension">
+              <button type="button" class="accordion-head" onclick="toggleAcc('acc-pension')">
+                <span class="accordion-head-title">Abattement 10 % — Pensions de retraite</span><span class="accordion-chevron">▾</span></button>
+              <div class="accordion-body">
+                <div class="accordion-help">Abattement appliqué sur les pensions de retraite, avec un plancher par retraité et un plafond global par foyer fiscal.</div>
+                <div class="form-row three">
+                  <div class="form-field"><label>Taux (%)</label><input type="number" id="abatPensionTaux" step="0.01"></div>
+                  <div class="form-field"><label>Plancher / retraité (€)</label><input type="number" id="abatPensionPlancher"></div>
+                  <div class="form-field"><label>Plafond / foyer (€)</label><input type="number" id="abatPensionPlafond"></div>
+                </div>
+              </div>
+            </div>
+            <div class="accordion" id="acc-age">
+              <button type="button" class="accordion-head" onclick="toggleAcc('acc-age')">
+                <span class="accordion-head-title">Abattement spécial — Personnes +65 ans ou invalides</span><span class="accordion-chevron">▾</span></button>
+              <div class="accordion-body">
+                <div class="accordion-help">Abattement à deux niveaux (art. 157 bis CGI) : un montant pour les revenus modestes, un montant réduit pour les revenus intermédiaires, et plus rien au-delà du seuil haut.</div>
+                <div class="subsection">
+                  <div class="subsection-title">Niveau 1 — Revenu net global modeste</div>
+                </div>
+                <div class="form-row">
+                  <div class="form-field"><label>Montant de l'abattement (€)</label><input type="number" id="abatAgeMontantHaut"></div>
+                  <div class="form-field"><label>Si revenu net global inférieur à (€)</label><input type="number" id="abatAgeSeuilBas"></div>
+                </div>
+                <div class="subsection">
+                  <div class="subsection-title">Niveau 2 — Revenu net global intermédiaire</div>
+                </div>
+                <div class="form-row">
+                  <div class="form-field"><label>Montant de l'abattement (€)</label><input type="number" id="abatAgeMontantBas"></div>
+                  <div class="form-field"><label>Plafond haut (au-delà : aucun abattement) (€)</label><input type="number" id="abatAgeSeuilHaut"></div>
+                </div>
+              </div>
+            </div>
+            <div class="accordion" id="acc-src">
+              <button type="button" class="accordion-head" onclick="toggleAcc('acc-src')">
+                <span class="accordion-head-title">Traçabilité (source &amp; date)</span><span class="accordion-chevron">▾</span></button>
+              <div class="accordion-body">
+                <div class="accordion-help">Informations affichées en bas de la fiche stagiaire. À renseigner lors de la mise à jour annuelle.</div>
+                <div class="form-row">
+                  <div class="form-field"><label>Source officielle</label><input type="text" id="abatSource" placeholder="ex : impots.gouv.fr — revenus 2025"></div>
+                  <div class="form-field"><label>Date de mise à jour des barèmes</label><input type="date" id="abatMajLe"></div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </main>
+        <aside class="sidebar">
+          <div class="sidebar-card">
+            <div class="year-banner">
+              <div class="year-banner-icon">📅</div>
+              <div>
+                <div class="year-banner-label">Barème en cours</div>
+                <div class="year-banner-value" id="afficheAnnee">—</div>
+              </div>
+            </div>
+            <h3>Enregistrer les modifications</h3>
+            <p>Une fois les paramètres saisis, enregistre-les sur Supabase pour mettre à jour automatiquement les fiches stagiaires.</p>
+            <button class="btn btn-primary" id="btnSaveFisc" onclick="enregistrerFiscalite()">💾 Enregistrer la fiscalité</button>
+            <div class="last-update"><span>Dernière màj : <strong id="lastUpdateValue">—</strong></span></div>
+            <div class="computed">
+              <div class="computed-title">Constantes calculées (auto)</div>
+              <div class="computed-line"><span>TMI 11 %</span><span id="cst11">—</span></div>
+              <div class="computed-line"><span>TMI 30 %</span><span id="cst30">—</span></div>
+              <div class="computed-line"><span>TMI 41 %</span><span id="cst41">—</span></div>
+              <div class="computed-line"><span>TMI 45 %</span><span id="cst45">—</span></div>
+            </div>
+          </div>
+        </aside>
+      </div>
+    </div>
+    <!-- ============ PANEL RETRAITE ============ -->
+    <div class="panel" id="panel-retraite">
+      <div class="card">
+        <div class="card-header">
+          <div class="card-num">1</div>
+          <div>
+            <div class="card-title">Plafond annuel de la Sécurité sociale (PASS)</div>
+            <div class="card-subtitle">Une valeur par année civile. Modifiable, et ajout possible d'une nouvelle année.</div>
+          </div>
+        </div>
+        <div id="passList"></div>
+        <div class="addrow">
+          <div><span class="mini-lab">Nouvelle année</span><input type="number" id="newYear" min="1990" max="2100" placeholder="2027"></div>
+          <div><span class="mini-lab">Montant annuel (€)</span><input type="number" id="newAmount" min="0" step="1" placeholder="ex. 49000"></div>
+          <button class="btn btn-ghost" type="button" onclick="ajouterAnnee()">+ Ajouter</button>
+        </div>
+        <div class="note">Dans le calcul du SAM, chaque salaire est plafonné au PASS de <strong>son année de versement</strong> — d'où l'intérêt de conserver l'historique.</div>
+      </div>
+      <div class="card">
+        <div class="card-header">
+          <div class="card-num">2</div>
+          <div>
+            <div class="card-title">SMIC &amp; conversion des salaires</div>
+            <div class="card-subtitle">Valeurs officielles, révisées en cours d'année selon l'inflation.</div>
+          </div>
+        </div>
+        <div class="form-row">
+          <div class="form-field"><label>SMIC mensuel brut (€)</label><input type="number" id="smic" step="0.01"></div>
+          <div class="form-field"><label>Coefficient net → brut (brut = net / …)</label><input type="number" id="coeff" step="0.001"></div>
+        </div>
+        <div class="note">SMIC officiel au 1<sup>er</sup> juin 2026 : <strong>1&nbsp;867,02&nbsp;€</strong> brut mensuel (arrêté du 22 mai 2026). À réviser à chaque revalorisation.</div>
+      </div>
+      <div class="card">
+        <div class="card-header">
+          <div class="card-num">3</div>
+          <div>
+            <div class="card-title">Durée de cotisation par défaut</div>
+            <div class="card-subtitle">Durée retenue dans les exercices en l'absence de précision.</div>
+          </div>
+        </div>
+        <div class="form-row">
+          <div class="form-field"><label>Durée (années)</label><input type="number" id="dureeAnnees" step="0.5"></div>
+          <div class="form-field"><label>Durée (trimestres)</label><input type="number" id="dureeTrim" step="1"></div>
+        </div>
+        <div class="note">Par défaut : <strong>43 ans</strong>, soit <strong>172 trimestres</strong>.</div>
+      </div>
+      <div class="card">
+        <div class="card-header">
+          <div class="card-num">4</div>
+          <div>
+            <div class="card-title">Retraite complémentaire AGIRC-ARRCO</div>
+            <div class="card-subtitle">Valeur du point, prix d'achat et conditions de réversion.</div>
+          </div>
+        </div>
+        <div class="form-row"><div class="form-field"><label>Valeur de service du point AGIRC-ARRCO (€)</label><input type="number" step="0.01" id="rc_valeur_point_agirc_arrco"></div><div class="form-field"><label>Prix d&#39;achat du point — salaire de référence (€)</label><input type="number" step="0.01" id="rc_salaire_reference_point"></div></div>
+        <div class="form-row"><div class="form-field"><label>Réversion comp. — taux (décimal)</label><input type="number" step="0.0001" id="rc_reversion_comp_taux"></div><div class="form-field"><label>Réversion comp. — âge minimal (ans)</label><input type="number" step="1" id="rc_reversion_comp_age_min"></div></div>
+        <div class="form-row"><div class="form-field"><label>Réversion base — taux (recopie) (décimal)</label><input type="number" step="0.0001" id="rc_reversion_base_taux"></div><div class="form-field"><label>Réversion base — âge minimal (recopie) (ans)</label><input type="number" step="1" id="rc_reversion_base_age_min"></div></div>
+        <div class="note">Pension annuelle brute = nombre de points &times; valeur de service. Le rapport de la valeur de service au prix d'achat donne le rendement instantané du point. <strong>La réversion complémentaire ne suit pas les règles de la base</strong> : ni le même taux, ni le même âge, et aucune condition de ressources.</div>
+      </div>
+      <div class="actionbar">
+        <div class="lastup">Dernière mise à jour : <strong id="lastUpdateRetraite">—</strong></div>
+        <button class="btn btn-primary" id="btnSaveRetraite" onclick="enregistrerRetraite()">💾 Enregistrer la retraite</button>
+      </div>
+    </div>
+    <!-- ============ PANEL DURÉE DE RÉFÉRENCE ============ -->
+    <div class="panel" id="panel-duree-ref">
+      <div class="card">
+        <div class="card-header">
+          <div class="card-num">1</div>
+          <div>
+            <div class="card-title">Durée de référence par génération</div>
+            <div class="card-subtitle">Régime général. Âge légal, durée requise (trimestres) et source. « Réf. 2023 » = valeur « au lieu de » (laisser vide si inchangé).</div>
+          </div>
+        </div>
+        <div style="overflow-x:auto;">
+          <table class="dr-table">
+            <thead>
+              <tr>
+                <th style="width:36px;">#</th>
+                <th style="min-width:150px;">Génération</th>
+                <th>Âge légal</th>
+                <th>Âge réf. 2023</th>
+                <th style="width:70px;">Trim.</th>
+                <th style="width:80px;">Trim. réf.</th>
+                <th>Âge taux plein</th>
+                <th style="min-width:180px;">Source</th>
+                <th style="width:34px;"></th>
+              </tr>
+            </thead>
+            <tbody id="dureeRefBody"></tbody>
+          </table>
+        </div>
+        <div style="margin-top:12px;">
+          <button class="btn btn-ghost" type="button" style="width:auto;" onclick="ajouterLigneDuree()">+ Ajouter une génération</button>
+        </div>
+        <div class="note">La <strong>source</strong> de chaque ligne évite les interprétations : renseignez la référence officielle (ex. « Circulaire Cnav 2026-07, annexe 1 »). Ces valeurs sont lues en direct par le tableau et les supports stagiaires.</div>
+      </div>
+      <div class="actionbar">
+        <div class="lastup">Dernière mise à jour : <strong id="lastUpdateDuree">—</strong></div>
+        <button class="btn btn-primary" id="btnSaveDuree" onclick="enregistrerDureeRef()">💾 Enregistrer la durée de référence</button>
+      </div>
+    </div>
+    <!-- ============ PANEL SANTÉ ============ -->
+    <div class="panel" id="panel-sante">
+      <div class="card">
+        <div class="card-header">
+          <div class="card-num">1</div>
+          <div>
+            <div class="card-title">Participations et franchises</div>
+            <div class="card-subtitle">Reste à charge obligatoire de l'assuré — jamais remboursable, même par un contrat responsable.</div>
+          </div>
+        </div>
+        <div id="santeGroup-part"></div>
+        <div class="note">Bloc le plus volatil de la table. Forfait journalier hospitalier et FPU relevés au 1<sup>er</sup> mars 2026 (arrêté du 27/02/2026), participation actes lourds portée à 32 € au 1<sup>er</sup> avril 2026 (décret n° 2026-228). Les plafonds annuels de 50 € font l'objet d'une annonce de doublement à 100 € — décret attendu.</div>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <div class="card-num">2</div>
+          <div>
+            <div class="card-title">Parcours de soins</div>
+            <div class="card-subtitle">Taux de droit commun et pénalité applicable hors parcours.</div>
+          </div>
+        </div>
+        <div id="santeGroup-parc"></div>
+        <div class="note">Hors parcours, deux règles et non une : chez un médecin de <strong>secteur 1 ou OPTAM</strong>, remboursement = 70 % de la BR <strong>moins 10,60 €</strong> ; chez un <strong>secteur 2 non OPTAM</strong>, le taux tombe à 30 %. La majoration de 10,60 € est un montant fixe gelé depuis 2013, pas un pourcentage.</div>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <div class="card-num">3</div>
+          <div>
+            <div class="card-title">Bases de remboursement</div>
+            <div class="card-subtitle">La BR sert au calcul ; l'honoraire pratiqué ne sert qu'à mesurer le dépassement.</div>
+          </div>
+        </div>
+        <div id="santeGroup-br"></div>
+        <div class="note">L'adhésion à l'OPTAM aligne la base sur celle du secteur 1 — c'est tout l'enjeu du dispositif pour le client. La lettre-clé AMK permet de recalculer n'importe quelle cotation de kinésithérapie : BR = lettre-clé × coefficient.</div>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <div class="card-num">4</div>
+          <div>
+            <div class="card-title">Taux par nature de soins</div>
+            <div class="card-subtitle">Saisie en décimal : 0,60 pour 60 %.</div>
+          </div>
+        </div>
+        <div id="santeGroup-taux"></div>
+        <div class="note">Le taux dentaire est à <strong>60 %</strong> depuis le 15 octobre 2023 (décret n° 2023-701), et non plus 70 %. Exceptions : une vingtaine d'actes de chirurgie restent à 70 %, Alsace-Moselle 90 %, SNCF 75 %.</div>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <div class="card-num">5</div>
+          <div>
+            <div class="card-title">Médicaments</div>
+            <div class="card-subtitle">Taux selon le service médical rendu. Saisie en décimal.</div>
+          </div>
+        </div>
+        <div id="santeGroup-medic"></div>
+        <div class="note">Quel que soit le taux, la franchise de 1 € par boîte s'applique — et elle n'a pas de plafond journalier.</div>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <div class="card-num">6</div>
+          <div>
+            <div class="card-title">100 % santé — audiologie</div>
+            <div class="card-subtitle">Prix limites de vente et bases de remboursement par oreille.</div>
+          </div>
+        </div>
+        <div id="santeGroup-audio"></div>
+        <div class="note">La base est identique en classe I et en classe II : c'est le prix qui change, libre en classe II. Le remboursement de l'Assurance Maladie reste donc de 60 % de la base dans les deux cas.</div>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <div class="card-num">7</div>
+          <div>
+            <div class="card-title">100 % santé — optique et dentaire</div>
+            <div class="card-subtitle">Prix limites du panier sans reste à charge, et bases du panier libre.</div>
+          </div>
+        </div>
+        <div id="santeGroup-rac0"></div>
+        <div class="note">En optique, le plafond porte sur l'<strong>équipement complet</strong> (monture + deux verres) et varie selon la correction, d'où les bornes min et max. En dentaire, la couronne céramo-métallique n'est dans le panier 100 % santé que sur les <strong>dents visibles</strong> — sur une molaire, elle en sort.</div>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <div class="card-num">8</div>
+          <div>
+            <div class="card-title">Honoraires d'exemple</div>
+            <div class="card-subtitle">Valeurs de départ des calculateurs — aucune portée réglementaire.</div>
+          </div>
+        </div>
+        <div id="santeGroup-hono"></div>
+        <div class="note">Ces montants servent uniquement à préremplir les simulateurs pour faire apparaître le dépassement d'honoraires. Le stagiaire peut les modifier librement.</div>
+      </div>
+
+      <div class="card" id="santeRecapCard" style="display:none">
+        <div class="card-header">
+          <div class="card-num">9</div>
+          <div>
+            <div class="card-title">Modifications à enregistrer</div>
+            <div class="card-subtitle">Chaque valeur modifiée exige une date d'effet, ou un motif s'il s'agit d'une erreur de saisie.</div>
+          </div>
+        </div>
+        <div class="sr-tools">
+          <label class="sr-lab" style="margin:0">Même date pour toutes les nouvelles valeurs</label>
+          <input type="date" id="santeDateGlobale">
+          <button class="btn btn-ghost" type="button" style="width:auto;margin:0" onclick="appliquerDateSante()">Appliquer</button>
+        </div>
+        <div id="santeRecap"></div>
+        <div class="sr-tools" style="justify-content:flex-end">
+          <button class="btn btn-ghost" type="button" style="width:auto;margin:0" onclick="fermerRecapSante()">Annuler</button>
+          <button class="btn btn-primary" type="button" id="btnConfirmSante" style="width:auto;margin:0" onclick="confirmerSante()">Confirmer l'enregistrement</button>
+        </div>
+      </div>
+
+      <div id="santeResult"></div>
+      <div class="note" id="santeAvertissement" style="display:block"></div>
+
+      <div class="actionbar">
+        <div class="lastup">Dernière mise à jour : <strong id="lastUpdateSante">—</strong></div>
+        <button class="btn btn-ghost" type="button" style="width:auto;margin:0 8px 0 0" onclick="historiqueSante()">Historique des valeurs</button>
+        <button class="btn btn-primary" id="btnSaveSante" onclick="enregistrerSante()">💾 Enregistrer la santé</button>
+      </div>
+    </div>
+
+    <!-- ============ PANEL PRÉVOYANCE ============ -->
+    <div class="panel" id="panel-prevoyance">
+      <div class="card">
+        <div class="card-header">
+          <div class="card-num">1</div>
+          <div>
+            <div class="card-title">Références générales</div>
+            <div class="card-subtitle">SMIC et plafonds de la Sécurité sociale — bases communes aux calculs.</div>
+          </div>
+        </div>
+        <div id="prevGroup-ref"></div>
+      </div>
+      <div class="card">
+        <div class="card-header">
+          <div class="card-num">2</div>
+          <div>
+            <div class="card-title">IJ maladie (vie normale)</div>
+            <div class="card-subtitle">Taux, diviseur, plafonds et carence de l'indemnité journalière maladie.</div>
+          </div>
+        </div>
+        <div id="prevGroup-mal"></div>
+      </div>
+      <div class="card">
+        <div class="card-header">
+          <div class="card-num">3</div>
+          <div>
+            <div class="card-title">Loi de mensualisation</div>
+            <div class="card-subtitle">Taux du complément employeur, carences et ancienneté minimale.</div>
+          </div>
+        </div>
+        <div id="prevGroup-mens"></div>
+      </div>
+      <div class="card">
+        <div class="card-header">
+          <div class="card-num">4</div>
+          <div>
+            <div class="card-title">IJ accident du travail / MP</div>
+            <div class="card-subtitle">Taux, diviseur, plafonds et gain journalier net de l'IJ AT/MP.</div>
+          </div>
+        </div>
+        <div id="prevGroup-at"></div>
+      </div>
+      <div class="card">
+        <div class="card-header">
+          <div class="card-num">5</div>
+          <div>
+            <div class="card-title">Invalidité</div>
+            <div class="card-subtitle">Taux, SAM, bornes de pension et majoration tierce personne.</div>
+          </div>
+        </div>
+        <div id="prevGroup-inv"></div>
+      </div>
+      <div class="card">
+        <div class="card-header">
+          <div class="card-num">6</div>
+          <div>
+            <div class="card-title">Décès</div>
+            <div class="card-subtitle">Capital décès, veuvage, réversion et rentes AT/MP.</div>
+          </div>
+        </div>
+        <div id="prevGroup-dec"></div>
+      </div>
+      <div class="card">
+        <div class="card-header">
+          <div class="card-num">7</div>
+          <div>
+            <div class="card-title">Dépendance</div>
+            <div class="card-subtitle">Plafonds APA par GIR, seuil, âge et APA d'urgence.</div>
+          </div>
+        </div>
+        <div id="prevGroup-dep"></div>
+      </div>
+      <div class="card">
+        <div class="card-header">
+          <div class="card-num">8</div>
+          <div>
+            <div class="card-title">Traçabilité</div>
+            <div class="card-subtitle">Date d'effet appliquée aux barèmes lors de cet enregistrement (optionnel).</div>
+          </div>
+        </div>
+        <div class="form-row">
+          <div class="form-field"><label>Date d'effet des barèmes</label><input type="date" id="prevDateEffet"></div>
+          <div class="form-field"><label>&nbsp;</label>
+            <div class="note" style="margin:0">
+            <label style="display:flex;align-items:flex-start;gap:8px;cursor:pointer;font-size:12px;text-transform:none;letter-spacing:0;font-weight:400;color:inherit">
+              <input type="checkbox" id="prevAppliquerDate" style="margin-top:2px">
+              <span>Appliquer cette date à <strong>tous</strong> les paramètres enregistrés. Décoché par défaut : les dates d'effet sont hétérogènes (01/01 pour le PASS et les plafonds AT/MP, 01/04 pour le capital décès, 01/07 pour l'IJ maladie, 01/11/2026 pour la réforme AT/MP).</span>
+            </label>
+          </div>
+          </div>
+        </div>
+      </div>
+      <div class="actionbar">
+        <div class="lastup">Dernière mise à jour : <strong id="lastUpdatePrevoyance">—</strong></div>
+        <button class="btn btn-primary" id="btnSavePrevoyance" onclick="enregistrerPrevoyance()">💾 Enregistrer la prévoyance</button>
+      </div>
+    </div>
+    <!-- ============ PANEL TNS ============ -->
+    <div class="panel" id="panel-tns">
+      <div class="card">
+        <div class="card-header">
+          <div class="card-num">1</div>
+          <div>
+            <div class="card-title">Plafonds (PASS)</div>
+            <div class="card-subtitle">Plafond annuel de la Sécurité sociale de l'année et de l'année précédente (rappel).</div>
+          </div>
+        </div>
+        <div id="tnsGroup-pass"></div>
+      </div>
+      <div class="card">
+        <div class="card-header">
+          <div class="card-num">2</div>
+          <div>
+            <div class="card-title">Cotisations</div>
+            <div class="card-subtitle">Taux des branches (barème SSI) + minimum retraite et forfaits CFP. Taux en %.</div>
+          </div>
+        </div>
+        <div id="tnsGroup-cot"></div>
+      </div>
+      <div class="card">
+        <div class="card-header">
+          <div class="card-num">3</div>
+          <div>
+            <div class="card-title">Prestations du régime obligatoire</div>
+            <div class="card-subtitle">IJ maladie, pensions d'invalidité et capital décès (barème SSI).</div>
+          </div>
+        </div>
+        <div id="tnsGroup-presta"></div>
+      </div>
+      <div class="card">
+        <div class="card-header">
+          <div class="card-num">4</div>
+          <div>
+            <div class="card-title">Traçabilité</div>
+            <div class="card-subtitle">Date d'effet appliquée aux barèmes lors de cet enregistrement (optionnel).</div>
+          </div>
+        </div>
+        <div class="form-row">
+          <div class="form-field"><label>Date d'effet des barèmes</label><input type="date" id="tnsDateEffet"></div>
+          <div class="form-field"><label>&nbsp;</label>
+            <div class="note" style="margin:0">Si renseignée, cette date est écrite sur <strong>tous</strong> les paramètres enregistrés. Laisser vide pour conserver les dates existantes — utile pour préserver le PASS N-1.</div>
+          </div>
+        </div>
+      </div>
+      <div class="actionbar">
+        <div class="lastup">Dernière mise à jour : <strong id="lastUpdateTns">—</strong></div>
+        <button class="btn btn-primary" id="btnSaveTns" onclick="enregistrerTns()">💾 Enregistrer les TNS</button>
+      </div>
+    </div>
+    <!-- ============ PANEL ÉPARGNE ============ -->
+  <div class="panel" id="panel-epargne">
+    <div class="card">
+      <div class="card-header"><div class="card-num">1</div><div>
+        <div class="card-title">Prélèvements sociaux</div>
+        <div class="card-subtitle">Taux de droit commun et exception de l'assurance vie. Saisie en décimal.</div></div></div>
+      <div id="epGroup-ps"></div>
+      <div class="note">La LFSS 2026 a porté le taux général de 17,2 % à 18,6 %. <strong>L'assurance vie, le PEL, le CEL et le PEP en sont exclus</strong> et restent à 17,2 % : c'est aujourd'hui 1,4 point d'écart en faveur de l'assurance vie.</div>
+    </div>
+
+    <div class="card">
+      <div class="card-header"><div class="card-num">2</div><div>
+        <div class="card-title">Assurance vie — rachats</div>
+        <div class="card-subtitle">Le seuil des huit ans, l'abattement annuel, le taux réduit et le seuil de versements.</div></div></div>
+      <div id="epGroup-avr"></div>
+      <div class="note">Un même rachat peut supporter deux taux : 7,5 % sous 150 000 € de versements, 12,8 % au-delà, au prorata. Le seuil s'apprécie par assuré, tous contrats confondus.</div>
+    </div>
+
+    <div class="card">
+      <div class="card-header"><div class="card-num">3</div><div>
+        <div class="card-title">Assurance vie — transmission</div>
+        <div class="card-subtitle">Articles 990 I et 757 B du CGI.</div></div></div>
+      <div id="epGroup-avt"></div>
+      <div class="note">L'abattement de l'article 990 I est <strong>individuel</strong> et se multiplie par le nombre de bénéficiaires ; celui de l'article 757 B est <strong>global</strong> et se partage. C'est la confusion la plus coûteuse du sujet.</div>
+    </div>
+
+    <div class="card">
+      <div class="card-header"><div class="card-num">4</div><div>
+        <div class="card-title">PER</div>
+        <div class="card-subtitle">Plafonds de déduction, fiscalité de sortie, report des plafonds.</div></div></div>
+      <div id="epGroup-per"></div>
+      <div class="note">Deux nouveautés de la loi de finances 2026 : le report des plafonds passe de 3 à 5 ans <strong>sans rétroactivité</strong> — d'où les deux clés — et la déductibilité disparaît au-delà de 70 ans.</div>
+    </div>
+
+    <div class="card">
+      <div class="card-header"><div class="card-num">5</div><div>
+        <div class="card-title">Rentes viagères à titre onéreux</div>
+        <div class="card-subtitle">Fractions imposables selon l'âge d'entrée en jouissance. Saisie en décimal.</div></div></div>
+      <div id="epGroup-rvto"></div>
+      <div class="note">Stockées en fraction <strong>imposable</strong>, comme les textes, et non en fraction exonérée. La fraction est figée à l'âge du premier versement et ne bouge plus.</div>
+    </div>
+
+    <div class="card">
+      <div class="card-header"><div class="card-num">6</div><div>
+        <div class="card-title">Repères d'arbitrage</div>
+        <div class="card-subtitle">Taux des livrets réglementés et hypothèses de comparaison.</div></div></div>
+      <div id="epGroup-arb"></div>
+      <div class="note">Les intérêts du livret A et du LDDS sont exonérés d'impôt <strong>et</strong> de prélèvements sociaux. Révision semestrielle : prochaine échéance le 1<sup>er</sup> février 2027.</div>
+    </div>
+
+    <div class="card">
+      <div class="card-header"><div class="card-num">7</div><div>
+        <div class="card-title">Livrets — plafonds et conditions</div>
+        <div class="card-subtitle">Plafonds, âges et contraintes de versement.</div></div></div>
+      <div id="epGroup-livrets"></div>
+      <div class="note">Attention : le plafond du CEL est <strong>global et inclut les intérêts</strong>, alors que ceux du livret A, du LDDS et du LEP portent sur les seuls versements — un solde peut donc légalement dépasser son plafond.</div>
+    </div>
+
+    <div class="card">
+      <div class="card-header"><div class="card-num">8</div><div>
+        <div class="card-title">Épargne logement — CEL et PEL</div>
+        <div class="card-subtitle">Plafonds, versements et taux par génération de plan. Saisie des taux en décimal.</div></div></div>
+      <div id="epGroup-epl"></div>
+      <div class="note">Le taux d'un PEL est <strong>fixé à son ouverture et garanti toute la vie du plan</strong> : deux plans ouverts à deux années différentes ne servent pas le même taux, d'où une clé par génération. Ne pas confondre la <strong>durée de versement</strong>, qui s'arrête à dix ans, et la <strong>durée du plan</strong>, qui s'achève à quinze ans pour les plans ouverts depuis mars 2011.</div>
+    </div>
+
+    <div class="card">
+      <div class="card-header"><div class="card-num">9</div><div>
+        <div class="card-title">Calcul des intérêts</div>
+        <div class="card-subtitle">Constantes du calcul à la quinzaine.</div></div></div>
+      <div id="epGroup-int"></div>
+      <div class="note">Un versement produit intérêt à partir de la quinzaine <strong>suivante</strong>, un retrait les arrête à la fin de la <strong>précédente</strong>. D'où la règle pratique : verser en fin de quinzaine, retirer en début.</div>
+    </div>
+
+    <div class="card">
+      <div class="card-header"><div class="card-num">10</div><div>
+        <div class="card-title">Assurance vie — régimes antérieurs</div>
+        <div class="card-subtitle">Prélèvement libératoire des versements antérieurs à septembre 2017. Saisie en décimal.</div></div></div>
+      <div id="epGroup-avanc"></div>
+      <div class="note">Ces taux coexistent avec le régime actuel sur un même contrat : l'assureur ventile les produits selon la date de versement. Indispensable pour tout contrat ancien.</div>
+    </div>
+
+    <div class="card">
+      <div class="card-header"><div class="card-num">11</div><div>
+        <div class="card-title">Traçabilité</div>
+        <div class="card-subtitle">Date d'effet — à n'appliquer que délibérément.</div></div></div>
+      <div class="form-row">
+        <div class="form-field"><label>Date d'effet des barèmes</label><input type="date" id="epDateEffet"></div>
+        <div class="form-field"><label>&nbsp;</label>
+          <div class="note" style="margin:0">
+            <label style="display:flex;align-items:flex-start;gap:8px;cursor:pointer;font-size:12px;text-transform:none;letter-spacing:0;font-weight:400;color:inherit">
+              <input type="checkbox" id="epAppliquerDate" style="margin-top:2px">
+              <span>Appliquer cette date à <strong>tous</strong> les paramètres enregistrés. Décoché par défaut : les dates d'effet sont ici très hétérogènes — septembre 2017 pour la bascule de la fiscalité assurance vie, janvier 2024 pour le PEL, janvier 2026 pour les prélèvements sociaux, août 2026 pour les livrets.</span>
+            </label>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="actionbar">
+      <div class="lastup">Dernière mise à jour : <strong id="lastUpdateEpargne">—</strong></div>
+      <button class="btn btn-primary" id="btnSaveEpargne" onclick="enregistrerEpargne()">💾 Enregistrer l'épargne</button>
+    </div>
+  </div>
+
+  <div class="footer-info"><strong>TMK Performances</strong> · Paramètres des formations · Espace formateur</div>
+  </div>
+  <div class="toast" id="toast"></div>
+  <script>
+// ===================== CONFIG SUPABASE (partagée) =====================
+const SUPABASE_URL = 'https://ibkvyjlglwufxvzxnysa.supabase.co';
+const SUPABASE_KEY = 'sb_publishable_xUfZHSOHf4TnBRRyzU_qJA_TcXIMSKX';
+// Session partagée avec l'espace de formation (même onglet, sessionStorage), comme admin.html
+try { Object.keys(localStorage).forEach(function (k) { if (/^sb-.*-auth-token/.test(k)) localStorage.removeItem(k); }); } catch (e) {}
+const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY,
+  { auth: { storage: window.sessionStorage, persistSession: true, autoRefreshToken: true } });
+let currentRecordId = null; // fiscalité
+let passData = {}; // retraite : { annee: montant }
+// ===================== HELPERS PARTAGÉS =====================
+function showLoader(t='Chargement…'){document.getElementById('loaderText').textContent=t;document.getElementById('loader').classList.add('show')}
+function hideLoader(){document.getElementById('loader').classList.remove('show')}
+function showToast(msg,type='success'){const t=document.getElementById('toast');t.textContent=msg;t.className='toast show '+type;setTimeout(()=>t.className='toast '+type,2800)}
+function numOrNull(id){const v=document.getElementById(id).value;if(v===''||v===null)return null;const n=Number(v);return isNaN(n)?null:n}
+function strOrNull(id){const v=document.getElementById(id).value;return(v===''||v===null)?null:v}
+function fmtDate(iso){const d=new Date(iso);return d.toLocaleDateString('fr-FR')+' à '+d.toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'})}
+// ===================== ONGLETS =====================
+function switchTab(name){
+document.querySelectorAll('.tab').forEach(t=>t.classList.toggle('active',t.dataset.tab===name));
+document.querySelectorAll('.panel').forEach(p=>p.classList.toggle('active',p.id==='panel-'+name));
+}
+function toggleAcc(id){document.getElementById(id).classList.toggle('open')}
+// ===================== AUTH =====================
+document.getElementById('loginForm').addEventListener('submit', async (e)=>{
+e.preventDefault();
+const email=document.getElementById('loginEmail').value, password=document.getElementById('loginPassword').value;
+const err=document.getElementById('loginError'); err.classList.remove('show');
+showLoader('Connexion…');
+const {data,error}=await db.auth.signInWithPassword({email,password});
+hideLoader();
+if(error){err.textContent='Identifiants incorrects ou problème de connexion.';err.classList.add('show');return;}
+initApp(data.user);
+});
+async function seDeconnecter(){
+showLoader('Déconnexion…'); await db.auth.signOut(); hideLoader(); location.replace('index.html'); return;
+document.getElementById('app').classList.remove('show');
+document.getElementById('loginScreen').style.display='flex';
+document.getElementById('loginPassword').value='';
+}
+async function checkSession(){
+showLoader('Vérification de la session…');
+const {data}=await db.auth.getSession(); hideLoader();
+if(data.session) initApp(data.session.user);
+}
+async function initApp(user){
+document.getElementById('loginScreen').style.display='none';
+document.getElementById('app').classList.add('show');
+document.getElementById('userEmail').textContent=user.email;
+await chargerFiscalite();
+await chargerRetraite();
+await chargerDureeRef();
+await chargerPrevoyance();
+await chargerSante();
+await chargerEpargne();
+await chargerTns();
+}
+// ===================== FISCALITÉ : chargement =====================
+async function chargerFiscalite(){
+showLoader('Chargement des paramètres fiscaux…');
+const {data,error}=await db.from('parametres_fiscaux').select('*').eq('is_active',true).single();
+hideLoader();
+if(error){showToast('Erreur de chargement (fiscalité)','error');return;}
+currentRecordId=data.id;
+document.getElementById('annee').value=data.annee;
+document.getElementById('anneeRevenus').value=data.annee_revenus;
+document.getElementById('seuil1').value=data.bareme_seuil_0;
+document.getElementById('seuil2').value=data.bareme_seuil_11;
+document.getElementById('seuil3').value=data.bareme_seuil_30;
+document.getElementById('seuil4').value=data.bareme_seuil_41;
+document.getElementById('decoteSeuilIndiv').value=data.decote_seuil_indiv;
+document.getElementById('decoteForfIndiv').value=data.decote_forfait_indiv;
+document.getElementById('decoteSeuilCouple').value=data.decote_seuil_couple;
+document.getElementById('decoteForfCouple').value=data.decote_forfait_couple;
+document.getElementById('decoteTaux').value=data.decote_taux;
+document.getElementById('plafondQF').value=data.plafond_qf_demi;
+document.getElementById('plafondQFQuart').value=data.plafond_qf_quart;
+document.getElementById('plafondParentIsole').value=data.plafond_qf_parent_isole;
+document.getElementById('plafondVeuf').value=data.plafond_qf_veuf;
+document.getElementById('plafondInvalidite').value=data.plafond_qf_invalidite;
+document.getElementById('abattementFP').value=data.abattement_fp_taux;
+document.getElementById('plafondPension').value=data.plafond_pension_enfant_majeur;
+document.getElementById('abatSalTaux').value = data.abat_sal_taux ?? '';
+document.getElementById('abatSalPlancher').value = data.abat_sal_plancher ?? '';
+document.getElementById('abatSalPlafond').value = data.abat_sal_plafond ?? '';
+document.getElementById('abatPensionTaux').value = data.abat_pension_taux ?? '';
+document.getElementById('abatPensionPlancher').value = data.abat_pension_plancher ?? '';
+document.getElementById('abatPensionPlafond').value = data.abat_pension_plafond ?? '';
+document.getElementById('abatAgeMontantHaut').value = data.abat_age_montant_haut ?? '';
+document.getElementById('abatAgeMontantBas').value = data.abat_age_montant_bas ?? '';
+document.getElementById('abatAgeSeuilBas').value = data.abat_age_seuil_bas ?? '';
+document.getElementById('abatAgeSeuilHaut').value = data.abat_age_seuil_haut ?? '';
+document.getElementById('abatSource').value = data.abat_source ?? '';
+document.getElementById('abatMajLe').value = data.abat_maj_le ? String(data.abat_maj_le).slice(0,10) : '';
+if(data.updated_at) document.getElementById('lastUpdateValue').textContent = fmtDate(data.updated_at);
+updateAll();
+}
+// ===================== FISCALITÉ : calculs dynamiques =====================
+document.querySelectorAll('#panel-fiscalite input[type="number"]').forEach(i=>i.addEventListener('input',updateAll));
+function updateAll(){
+const v1=parseInt(document.getElementById('seuil1').value)||0;
+const v2=parseInt(document.getElementById('seuil2').value)||0;
+const v3=parseInt(document.getElementById('seuil3').value)||0;
+const v4=parseInt(document.getElementById('seuil4').value)||0;
+document.getElementById('seuil1b').value=v1+1;
+document.getElementById('seuil2b').value=v2+1;
+document.getElementById('seuil3b').value=v3+1;
+document.getElementById('seuil4b').value=v4+1;
+document.getElementById('afficheAnnee').textContent=document.getElementById('annee').value||'—';
+const c=computeConstants();
+document.getElementById('cst11').textContent=formatEur(c.cst11);
+document.getElementById('cst30').textContent=formatEur(c.cst30);
+document.getElementById('cst41').textContent=formatEur(c.cst41);
+document.getElementById('cst45').textContent=formatEur(c.cst45);
+}
+function computeConstants(){
+const s1=parseInt(document.getElementById('seuil1').value)||0;
+const s2=parseInt(document.getElementById('seuil2').value)||0;
+const s3=parseInt(document.getElementById('seuil3').value)||0;
+const s4=parseInt(document.getElementById('seuil4').value)||0;
+const cst11=s1*0.11;
+const impot_a_s2=(s2-s1)*0.11;
+const cst30=s2*0.30-impot_a_s2;
+const impot_a_s3=impot_a_s2+(s3-s2)*0.30;
+const cst41=s3*0.41-impot_a_s3;
+const impot_a_s4=impot_a_s3+(s4-s3)*0.41;
+const cst45=s4*0.45-impot_a_s4;
+return {cst11,cst30,cst41,cst45};
+}
+function formatEur(n){return n.toLocaleString('fr-FR',{minimumFractionDigits:2,maximumFractionDigits:2})+' €'}
+// ===================== FISCALITÉ : enregistrement =====================
+async function enregistrerFiscalite(){
+const btn=document.getElementById('btnSaveFisc'); btn.disabled=true; btn.textContent='Enregistrement…';
+const payload={
+annee:parseInt(document.getElementById('annee').value),
+annee_revenus:parseInt(document.getElementById('anneeRevenus').value),
+bareme_seuil_0:parseInt(document.getElementById('seuil1').value),
+bareme_seuil_11:parseInt(document.getElementById('seuil2').value),
+bareme_seuil_30:parseInt(document.getElementById('seuil3').value),
+bareme_seuil_41:parseInt(document.getElementById('seuil4').value),
+decote_seuil_indiv:parseInt(document.getElementById('decoteSeuilIndiv').value),
+decote_forfait_indiv:parseInt(document.getElementById('decoteForfIndiv').value),
+decote_seuil_couple:parseInt(document.getElementById('decoteSeuilCouple').value),
+decote_forfait_couple:parseInt(document.getElementById('decoteForfCouple').value),
+decote_taux:parseFloat(document.getElementById('decoteTaux').value),
+plafond_qf_demi:parseInt(document.getElementById('plafondQF').value),
+plafond_qf_quart:parseInt(document.getElementById('plafondQFQuart').value),
+plafond_qf_parent_isole:parseInt(document.getElementById('plafondParentIsole').value),
+plafond_qf_veuf:parseInt(document.getElementById('plafondVeuf').value),
+plafond_qf_invalidite:parseInt(document.getElementById('plafondInvalidite').value),
+abattement_fp_taux:parseFloat(document.getElementById('abattementFP').value),
+plafond_pension_enfant_majeur:parseInt(document.getElementById('plafondPension').value),
+abat_sal_taux:numOrNull('abatSalTaux'),
+abat_sal_plancher:numOrNull('abatSalPlancher'),
+abat_sal_plafond:numOrNull('abatSalPlafond'),
+abat_pension_taux:numOrNull('abatPensionTaux'),
+abat_pension_plancher:numOrNull('abatPensionPlancher'),
+abat_pension_plafond:numOrNull('abatPensionPlafond'),
+abat_age_montant_haut:numOrNull('abatAgeMontantHaut'),
+abat_age_montant_bas:numOrNull('abatAgeMontantBas'),
+abat_age_seuil_bas:numOrNull('abatAgeSeuilBas'),
+abat_age_seuil_haut:numOrNull('abatAgeSeuilHaut'),
+abat_source:strOrNull('abatSource'),
+abat_maj_le:strOrNull('abatMajLe'),
+is_active:true
+};
+const {data:existing}=await db.from('parametres_fiscaux').select('id').eq('annee',payload.annee).maybeSingle();
+let result;
+if(existing){ result=await db.from('parametres_fiscaux').update(payload).eq('id',existing.id).select().single(); }
+else{ result=await db.from('parametres_fiscaux').insert(payload).select().single(); }
+btn.disabled=false; btn.innerHTML='💾 Enregistrer la fiscalité';
+if(result.error){showToast('Erreur : '+result.error.message,'error');return;}
+currentRecordId=result.data.id;
+if(result.data.updated_at) document.getElementById('lastUpdateValue').textContent=fmtDate(result.data.updated_at);
+showToast('Fiscalité enregistrée ✓');
+}
+// ===================== RETRAITE : chargement =====================
+async function chargerRetraite(){
+let maj=null;
+const pass=await db.from('pass_annuel').select('annee,montant_eur,updated_at').order('annee',{ascending:false});
+if(!pass.error && pass.data){
+passData={}; pass.data.forEach(r=>passData[r.annee]=Number(r.montant_eur));
+pass.data.forEach(r=>{if(r.updated_at&&(!maj||r.updated_at>maj))maj=r.updated_at});
+}
+renderPass();
+const par=await db.from('parametres_parcours').select('cle,valeur,updated_at');
+if(par.error){showToast('Erreur de chargement (retraite)','error');return;}
+const m={}; par.data.forEach(r=>{m[r.cle]=Number(r.valeur); if(r.updated_at&&(!maj||r.updated_at>maj))maj=r.updated_at});
+document.getElementById('smic').value = m.smic_mensuel_brut ?? '';
+document.getElementById('coeff').value = m.coeff_net_vers_brut ?? '';
+document.getElementById('dureeAnnees').value = m.duree_cotisation_annees ?? '';
+document.getElementById('dureeTrim').value = m.duree_cotisation_trimestres ?? '';
+document.getElementById('rc_valeur_point_agirc_arrco').value = m.valeur_point_agirc_arrco ?? '';
+document.getElementById('rc_salaire_reference_point').value = m.salaire_reference_point ?? '';
+document.getElementById('rc_reversion_comp_taux').value = m.reversion_comp_taux ?? '';
+document.getElementById('rc_reversion_comp_age_min').value = m.reversion_comp_age_min ?? '';
+document.getElementById('rc_reversion_base_taux').value = m.reversion_base_taux ?? '';
+document.getElementById('rc_reversion_base_age_min').value = m.reversion_base_age_min ?? '';
+if(maj) document.getElementById('lastUpdateRetraite').textContent = fmtDate(maj);
+}
+function renderPass(){
+const annees=Object.keys(passData).map(Number).sort((a,b)=>b-a);
+document.getElementById('passList').innerHTML = annees.map(a=>`
+<div class="pass-row"><span class="yr">PASS ${a}</span>
+<input type="number" min="0" step="1" value="${passData[a]}" data-year="${a}">
+<button class="del" type="button" title="Retirer" onclick="retirerAnnee(${a})">✕</button></div>`).join('')
+|| '<p style="color:var(--text-muted);font-size:13px">Aucune valeur — ajoutez une année ci-dessous.</p>';
+document.querySelectorAll('#passList input').forEach(inp=>{
+inp.addEventListener('input',e=>{passData[Number(e.target.dataset.year)]=Number(e.target.value)||0});
+});
+}
+function ajouterAnnee(){
+const y=parseInt(document.getElementById('newYear').value), a=parseFloat(document.getElementById('newAmount').value);
+if(!y||isNaN(a)){showToast('Renseignez une année et un montant valides','error');return;}
+passData[y]=a; document.getElementById('newYear').value=''; document.getElementById('newAmount').value=''; renderPass();
+}
+function retirerAnnee(y){delete passData[y]; renderPass();}
+// ===================== RETRAITE : enregistrement =====================
+async function enregistrerRetraite(){
+const btn=document.getElementById('btnSaveRetraite'); btn.disabled=true; btn.textContent='Enregistrement…';
+const now=new Date().toISOString();
+try{
+const params=[
+{cle:'smic_mensuel_brut',valeur:numOrNull('smic'),unite:'€',libelle:'SMIC mensuel brut',updated_at:now},
+{cle:'coeff_net_vers_brut',valeur:numOrNull('coeff'),unite:'',libelle:'Coefficient net vers brut',updated_at:now},
+{cle:'duree_cotisation_annees',valeur:numOrNull('dureeAnnees'),unite:'ans',libelle:'Durée de cotisation par défaut',updated_at:now},
+{cle:'duree_cotisation_trimestres',valeur:numOrNull('dureeTrim'),unite:'trimestres',libelle:'Durée de cotisation par défaut',updated_at:now},
+{cle:'valeur_point_agirc_arrco',valeur:numOrNull('rc_valeur_point_agirc_arrco'),unite:'EUR',libelle:'Valeur de service du point AGIRC-ARRCO',updated_at:now},
+{cle:'salaire_reference_point',valeur:numOrNull('rc_salaire_reference_point'),unite:'EUR',libelle:'Prix d\'achat du point — salaire de référence',updated_at:now},
+{cle:'reversion_comp_taux',valeur:numOrNull('rc_reversion_comp_taux'),unite:'%',libelle:'Réversion complémentaire — taux',updated_at:now},
+{cle:'reversion_comp_age_min',valeur:numOrNull('rc_reversion_comp_age_min'),unite:'ans',libelle:'Réversion complémentaire — âge minimal',updated_at:now},
+{cle:'reversion_base_taux',valeur:numOrNull('rc_reversion_base_taux'),unite:'%',libelle:'Réversion du régime de base — taux (recopie)',updated_at:now},
+{cle:'reversion_base_age_min',valeur:numOrNull('rc_reversion_base_age_min'),unite:'ans',libelle:'Réversion du régime de base — âge minimal (recopie)',updated_at:now},
+].filter(p=>p.valeur!==null);
+const r1=await db.from('parametres_parcours').upsert(params,{onConflict:'cle'});
+if(r1.error) throw r1.error;
+const passRows=Object.keys(passData).map(Number).map(a=>({annee:a,montant_eur:Math.round(passData[a]),updated_at:now}));
+if(passRows.length){ const r2=await db.from('pass_annuel').upsert(passRows,{onConflict:'annee'}); if(r2.error) throw r2.error; }
+document.getElementById('lastUpdateRetraite').textContent=fmtDate(now);
+showToast('Retraite enregistrée ✓');
+}catch(err){ showToast('Erreur : '+(err.message||err),'error'); }
+finally{ btn.disabled=false; btn.innerHTML='💾 Enregistrer la retraite'; }
+}
+// ===================== DURÉE DE RÉFÉRENCE =====================
+let dureeRows = [];
+let dureeOriginalIds = new Set();
+const SOURCE_DEFAUT = "Circulaire Cnav 2026-07 du 05/03/2026, annexe 1";
+async function chargerDureeRef(){
+const {data,error}=await db.from('duree_reference').select('*').order('id',{ascending:true});
+if(error){showToast('Erreur de chargement (durée de référence)','error');return;}
+dureeRows = (data||[]).map(r=>({...r}));
+dureeOriginalIds = new Set(dureeRows.map(r=>r.id));
+let maj=null; (data||[]).forEach(r=>{if(r.updated_at&&(!maj||r.updated_at>maj))maj=r.updated_at;});
+if(maj) document.getElementById('lastUpdateDuree').textContent = fmtDate(maj);
+renderDureeRef();
+}
+function esc(v){ return (v===null||v===undefined)?'':String(v).replace(/"/g,'&quot;'); }
+function renderDureeRef(){
+const body=document.getElementById('dureeRefBody');
+body.innerHTML = dureeRows.map((r,i)=>`
+<tr>
+<td class="num">${r.id}</td>
+<td><input value="${esc(r.generation)}" data-i="${i}" data-f="generation"></td>
+<td><input value="${esc(r.age_legal)}" data-i="${i}" data-f="age_legal"></td>
+<td><input value="${esc(r.age_legal_ref)}" data-i="${i}" data-f="age_legal_ref" placeholder="—"></td>
+<td><input class="mini" type="number" value="${esc(r.trimestres)}" data-i="${i}" data-f="trimestres"></td>
+<td><input class="mini" type="number" value="${esc(r.trimestres_ref)}" data-i="${i}" data-f="trimestres_ref" placeholder="—"></td>
+<td><input value="${esc(r.age_taux_plein)}" data-i="${i}" data-f="age_taux_plein"></td>
+<td><input value="${esc(r.source)}" data-i="${i}" data-f="source"></td>
+<td><button class="del" type="button" title="Supprimer" onclick="supprimerLigneDuree(${i})">✕</button></td>
+</tr>`).join('');
+body.querySelectorAll('input').forEach(inp=>{
+inp.addEventListener('input',e=>{
+const i=+e.target.dataset.i, f=e.target.dataset.f; let v=e.target.value;
+if(f==='trimestres'||f==='trimestres_ref') v = (v===''?null:Number(v));
+else if(f==='age_legal_ref') v = (v===''?null:v);
+dureeRows[i][f]=v;
+});
+});
+}
+function ajouterLigneDuree(){
+const maxId = dureeRows.reduce((m,r)=>Math.max(m,Number(r.id)||0),0);
+dureeRows.push({id:maxId+1,generation:'',age_legal:'',age_legal_ref:null,trimestres:0,trimestres_ref:null,age_taux_plein:'67 ans',source:SOURCE_DEFAUT});
+renderDureeRef();
+}
+function supprimerLigneDuree(i){ dureeRows.splice(i,1); renderDureeRef(); }
+async function enregistrerDureeRef(){
+const btn=document.getElementById('btnSaveDuree'); btn.disabled=true; btn.textContent='Enregistrement…';
+const now=new Date().toISOString();
+try{
+const rows = dureeRows
+.filter(r=>r.generation && r.generation.trim()!=='')
+.map(r=>({
+id:Number(r.id), generation:r.generation, age_legal:r.age_legal,
+age_legal_ref:(r.age_legal_ref===''?null:r.age_legal_ref),
+trimestres:Number(r.trimestres)||0,
+trimestres_ref:(r.trimestres_ref===''||r.trimestres_ref===null||r.trimestres_ref===undefined)?null:Number(r.trimestres_ref),
+age_taux_plein:r.age_taux_plein||'67 ans', source:r.source||SOURCE_DEFAUT, updated_at:now
+}));
+const r1=await db.from('duree_reference').upsert(rows,{onConflict:'id'});
+if(r1.error) throw r1.error;
+// supprimer les lignes retirées
+const currentIds=new Set(rows.map(r=>r.id));
+const toDelete=[...dureeOriginalIds].filter(id=>!currentIds.has(id));
+if(toDelete.length){ const r2=await db.from('duree_reference').delete().in('id',toDelete); if(r2.error) throw r2.error; }
+dureeOriginalIds=new Set(rows.map(r=>r.id));
+document.getElementById('lastUpdateDuree').textContent=fmtDate(now);
+showToast('Durée de référence enregistrée ✓');
+}catch(err){ showToast('Erreur : '+(err.message||err),'error'); }
+finally{ btn.disabled=false; btn.innerHTML='💾 Enregistrer la durée de référence'; }
+}
+// ===================== PRÉVOYANCE =====================
+const PREVOYANCE_PARAMS = [
+// Références générales
+{cle:'smic_horaire', label:'SMIC horaire brut', unite:'€', group:'ref'},
+{cle:'smic_mensuel', label:'SMIC mensuel brut (35 h)', unite:'€', group:'ref'},
+{cle:'pmss', label:'Plafond mensuel Sécu (PMSS)', unite:'€', group:'ref'},
+{cle:'pass', label:'Plafond annuel Sécu (PASS)', unite:'€', group:'ref'},
+// IJ maladie
+{cle:'ij_mal_taux', label:'Taux IJ (× SJB)', unite:'', group:'mal'},
+{cle:'ij_mal_diviseur', label:'Diviseur SJB (3 mois)', unite:'', group:'mal'},
+{cle:'ij_mal_coef_plafond', label:'Plafond salaire retenu', unite:'× SMIC', group:'mal'},
+{cle:'ij_mal_plafond_salaire', label:'Salaire mensuel plafonné', unite:'€', group:'mal'},
+{cle:'ij_mal_montant_max', label:'IJ journalière max', unite:'€', group:'mal'},
+{cle:'ij_mal_carence', label:'Carence Sécu', unite:'jours', group:'mal'},
+{cle:'ij_mal_duree_max', label:'Durée max (sur 3 ans)', unite:'jours', group:'mal'},
+// Mensualisation
+{cle:'mens_taux1', label:'Taux 1re période', unite:'', group:'mens'},
+{cle:'mens_taux2', label:'Taux 2e période', unite:'', group:'mens'},
+{cle:'mens_carence_maladie', label:'Carence maladie', unite:'jours', group:'mens'},
+{cle:'mens_carence_atmp', label:'Carence AT/MP', unite:'jours', group:'mens'},
+{cle:'mens_anciennete_min', label:'Ancienneté minimale', unite:'ans', group:'mens'},
+{cle:'mens_duree_periode1', label:'Durée de base 1re période', unite:'jours', group:'mens'},
+{cle:'mens_duree_periode2', label:'Durée de base 2e période', unite:'jours', group:'mens'},
+{cle:'mens_annees_par_palier', label:'Palier d\'ancienneté', unite:'ans', group:'mens'},
+{cle:'mens_bonus_jours_par_palier', label:'Jours en plus par palier et par période', unite:'jours', group:'mens'},
+{cle:'mens_duree_max_periode', label:'Durée max par période', unite:'jours', group:'mens'},
+// IJ AT/MP
+{cle:'at_taux1', label:'Taux j.1–28', unite:'', group:'at'},
+{cle:'at_taux2', label:'Taux dès j.29', unite:'', group:'at'},
+{cle:'at_jours_periode1', label:'Nombre de jours au 1er taux (bascule)', unite:'jours', group:'at'},
+{cle:'at_diviseur_sjr', label:'Diviseur SJR', unite:'', group:'at'},
+{cle:'at_sjr_plafond', label:'SJR plafonné — AT/MP survenus avant le 01/11/2026', unite:'€', group:'at'},
+{cle:'at_coef_gain_net', label:'Coef gain journalier net', unite:'', group:'at'},
+{cle:'at_ij_max_1_28', label:'IJ max j.1–28 — AT/MP avant le 01/11/2026', unite:'€', group:'at'},
+{cle:'at_ij_max_29', label:'IJ max dès j.29 — AT/MP avant le 01/11/2026', unite:'€', group:'at'},
+{cle:'at_carence', label:'Carence Sécu', unite:'jours', group:'at'},
+// Réforme R. 433-2 (décret 2026-909) : AT/MP survenus à compter du 01/11/2026 — 0,226 % du PASS
+{cle:'at_sjr_plafond_reforme', label:'SJR plafonné — AT/MP survenus dès le 01/11/2026', unite:'€', group:'at'},
+{cle:'at_ij_max_1_28_reforme', label:'IJ max j.1–28 — AT/MP dès le 01/11/2026', unite:'€', group:'at'},
+{cle:'at_ij_max_29_reforme', label:'IJ max dès j.29 — AT/MP dès le 01/11/2026', unite:'€', group:'at'},
+// Invalidité
+{cle:'inv_taux_cat1', label:'Taux catégorie 1 (× SAM)', unite:'', group:'inv'},
+{cle:'inv_taux_cat2', label:'Taux catégories 2 et 3 (× SAM)', unite:'', group:'inv'},
+{cle:'inv_sam_annees', label:'Meilleures années (SAM)', unite:'années', group:'inv'},
+{cle:'inv_pension_min', label:'Pension mensuelle minimale', unite:'€', group:'inv'},
+{cle:'inv_pension_max_cat1', label:'Pension mensuelle max cat. 1', unite:'€', group:'inv'},
+{cle:'inv_pension_max_cat2', label:'Pension mensuelle max cat. 2', unite:'€', group:'inv'},
+{cle:'inv_mtp', label:'MTP (forfait mensuel)', unite:'€', group:'inv'},
+{cle:'inv_mtp_taux', label:'MTP (% de la pension)', unite:'', group:'inv'},
+{cle:'inv_cat3_min', label:'Pension min cat. 3 (MTP incl.)', unite:'€', group:'inv'},
+{cle:'inv_cat3_max', label:'Pension max cat. 3 (MTP incl.)', unite:'€', group:'inv'},
+// Décès
+{cle:'deces_capital_forfait', label:'Capital décès forfaitaire', unite:'€', group:'dec'},
+{cle:'veuvage_montant', label:'Allocation veuvage (max/mois)', unite:'€', group:'dec'},
+{cle:'veuvage_plafond', label:'Veuvage : plafond ressources', unite:'€', group:'dec'},
+{cle:'veuvage_age_max', label:'Veuvage : âge max', unite:'ans', group:'dec'},
+{cle:'veuvage_duree_max', label:'Veuvage : durée max', unite:'mois', group:'dec'},
+{cle:'reversion_taux', label:'Réversion : taux', unite:'', group:'dec'},
+{cle:'reversion_age_min', label:'Réversion : âge minimal', unite:'ans', group:'dec'},
+{cle:'reversion_plafond_seul', label:'Réversion : plafond (seul)', unite:'€', group:'dec'},
+{cle:'reversion_plafond_couple', label:'Réversion : plafond (couple)', unite:'€', group:'dec'},
+{cle:'at_rente_conjoint', label:'Rente AT/MP conjoint', unite:'', group:'dec'},
+{cle:'at_rente_orphelin', label:'Rente AT/MP orphelin (1er/2e)', unite:'', group:'dec'},
+{cle:'at_rente_orphelin_sup', label:'Rente AT/MP orphelin (3e+)', unite:'', group:'dec'},
+{cle:'at_rente_orphelin_double', label:'Rente AT/MP orphelin (double)', unite:'', group:'dec'},
+{cle:'pension_orphelin_taux', label:'Pension orphelin : taux', unite:'', group:'dec'},
+{cle:'pension_orphelin_plancher',label:'Pension orphelin : plancher', unite:'€', group:'dec'},
+// Dépendance
+{cle:'apa_plafond_gir1', label:'APA plafond GIR 1', unite:'€', group:'dep'},
+{cle:'apa_plafond_gir2', label:'APA plafond GIR 2', unite:'€', group:'dep'},
+{cle:'apa_plafond_gir3', label:'APA plafond GIR 3', unite:'€', group:'dep'},
+{cle:'apa_plafond_gir4', label:'APA plafond GIR 4', unite:'€', group:'dep'},
+{cle:'apa_seuil_versement', label:'APA seuil de non-versement', unite:'€', group:'dep'},
+{cle:'apa_age_min', label:'APA âge minimal', unite:'ans', group:'dep'},
+{cle:'apa_urgence_coef', label:'APA urgence (× plafond GIR 1)', unite:'', group:'dep'},
+];
+function renderPrevoyanceFields(){
+const groups={ref:[],mal:[],mens:[],at:[],inv:[],dec:[],dep:[]};
+PREVOYANCE_PARAMS.forEach(p=>{ if(groups[p.group]) groups[p.group].push(p); });
+Object.keys(groups).forEach(g=>{
+const cont=document.getElementById('prevGroup-'+g); if(!cont) return;
+const items=groups[g]; let html='';
+for(let i=0;i<items.length;i+=2){
+html+='<div class="form-row">';
+for(let j=i;j<Math.min(i+2,items.length);j++){
+const p=items[j];
+const step = p.unite==='€' ? '0.01' : (p.unite==='jours'||p.unite==='ans'||p.unite==='années'||p.unite==='mois') ? '1' : '0.0001';
+const u = p.unite ? ' ('+p.unite+')' : '';
+html+=`<div class="form-field"><label>${p.label}${u}</label><input type="number" step="${step}" id="prev_${p.cle}"></div>`;
+}
+html+='</div>';
+}
+cont.innerHTML=html;
+});
+}
+let PREV_CLES_EN_BASE=new Set();
+async function chargerPrevoyance(){
+const {data,error}=await db.from('parametres_prevoyance').select('cle,valeur,date_effet,updated_at');
+if(error){
+showToast('Table prévoyance introuvable — lancez parametres_prevoyance.sql','error');
+return;
+}
+let maj=null, eff=null;
+PREV_CLES_EN_BASE=new Set(data.map(r=>r.cle));
+data.forEach(r=>{
+const el=document.getElementById('prev_'+r.cle);
+if(el) el.value = r.valeur;
+if(r.updated_at && (!maj || r.updated_at>maj)) maj=r.updated_at;
+if(r.date_effet && (!eff || r.date_effet>eff)) eff=r.date_effet;
+});
+if(maj) document.getElementById('lastUpdatePrevoyance').textContent = fmtDate(maj);
+if(eff) document.getElementById('prevDateEffet').value = String(eff).slice(0,10);
+}
+async function enregistrerPrevoyance(){
+const btn=document.getElementById('btnSavePrevoyance'); btn.disabled=true; btn.textContent='Enregistrement…';
+const now=new Date().toISOString();
+try{
+const params=PREVOYANCE_PARAMS.map(p=>({
+cle:p.cle, valeur:numOrNull('prev_'+p.cle), unite:p.unite, updated_at:now, _label:p.label
+})).filter(p=>p.valeur!==null);
+// NB : `libelle` volontairement non renvoyé pour les clés déjà en base (comme Santé et Épargne) :
+// les libellés sourcés posés par les SQL survivent aux enregistrements. Une clé encore absente
+// est créée avec son libellé d'écran (colonne NOT NULL), dans un envoi séparé.
+const existants=params.filter(p=>PREV_CLES_EN_BASE.has(p.cle)).map(({_label,...p})=>p);
+const nouveaux=params.filter(p=>!PREV_CLES_EN_BASE.has(p.cle)).map(({_label,...p})=>({...p,libelle:_label}));
+// On n'écrit une date globale que si la case est explicitement cochée.
+const dateEffet=strOrNull('prevDateEffet');
+if(document.getElementById('prevAppliquerDate').checked && dateEffet) [...existants,...nouveaux].forEach(p=>p.date_effet=dateEffet);
+if(!params.length){ showToast('Aucune valeur à enregistrer','error'); return; }
+for(const lot of [existants,nouveaux]){
+  if(!lot.length) continue;
+  const r=await db.from('parametres_prevoyance').upsert(lot,{onConflict:'cle'});
+  if(r.error) throw r.error;
+}
+nouveaux.forEach(p=>PREV_CLES_EN_BASE.add(p.cle));
+document.getElementById('lastUpdatePrevoyance').textContent=fmtDate(now);
+showToast('Prévoyance enregistrée ✓');
+}catch(err){ showToast('Erreur : '+(err.message||err),'error'); }
+finally{ btn.disabled=false; btn.innerHTML='💾 Enregistrer la prévoyance'; }
+}
+// ===================== SANTÉ (parametres_sante) =====================
+// NB : le champ `libelle` n'est volontairement PAS renvoyé à l'enregistrement.
+// Les libellés complets (avec références réglementaires) sont posés par maj_sante.sql
+// et doivent survivre aux enregistrements faits depuis cet écran.
+const SANTE_PARAMS=[
+  // Participations et franchises
+  {cle:'sante_participation_forfaitaire',            label:'Participation forfaitaire (par acte médical)',   unite:'EUR',        group:'part'},
+  {cle:'sante_pf_plafond_jour',                      label:'Participation forfaitaire — plafond / jour',     unite:'EUR',        group:'part'},
+  {cle:'sante_pf_plafond_annuel',                    label:'Participation forfaitaire — plafond / an',       unite:'EUR',        group:'part'},
+  {cle:'sante_franchise_medicament',                 label:'Franchise — boîte de médicament',                unite:'EUR',        group:'part'},
+  {cle:'sante_franchise_acte_paramedical',           label:'Franchise — acte paramédical',                   unite:'EUR',        group:'part'},
+  {cle:'sante_franchise_transport',                  label:'Franchise — transport sanitaire (par trajet)',   unite:'EUR',        group:'part'},
+  {cle:'sante_franchise_plafond_jour_paramedical',   label:'Franchise — plafond / jour actes paramédicaux',  unite:'EUR',        group:'part'},
+  {cle:'sante_franchise_plafond_jour_transport',     label:'Franchise — plafond / jour transports',          unite:'EUR',        group:'part'},
+  {cle:'sante_franchise_plafond_annuel',             label:'Franchise — plafond / an',                       unite:'EUR',        group:'part'},
+  {cle:'sante_forfait_journalier_hospitalier',       label:'Forfait journalier hospitalier',                 unite:'EUR/jour',   group:'part'},
+  {cle:'sante_forfait_journalier_hospitalier_psy',   label:'Forfait journalier — psychiatrie',               unite:'EUR/jour',   group:'part'},
+  {cle:'sante_forfait_patient_urgences',             label:'Forfait patient urgences (FPU)',                 unite:'EUR',        group:'part'},
+  {cle:'sante_fpu_minore',                           label:'FPU minoré (ALD, incapacité AT)',                unite:'EUR',        group:'part'},
+  {cle:'sante_participation_actes_lourds',           label:'Participation actes lourds',                     unite:'EUR',        group:'part'},
+  {cle:'sante_seuil_actes_lourds',                   label:'Seuil de déclenchement actes lourds',            unite:'EUR',        group:'part'},
+  // Parcours de soins
+  {cle:'sante_taux_consultation_parcours',           label:'Taux consultation dans le parcours',             unite:'%',          group:'parc'},
+  {cle:'sante_majoration_tm_hors_parcours',          label:'Hors parcours : majoration TM (plafond)',unite:'EUR',        group:'parc'},
+  {cle:'sante_taux_consultation_hors_parcours_non_optam', label:'Hors parcours : taux de calcul de la majoration',  unite:'%',          group:'parc'},
+  // Bases de remboursement
+  {cle:'sante_br_generaliste_s1',                    label:'BR généraliste secteur 1',                       unite:'EUR',        group:'br'},
+  {cle:'sante_br_generaliste_optam',                 label:'BR généraliste OPTAM',                           unite:'EUR',        group:'br'},
+  {cle:'sante_br_generaliste_non_optam',             label:'BR généraliste secteur 2 non OPTAM',             unite:'EUR',        group:'br'},
+  {cle:'sante_br_specialiste_s1',                    label:'BR spécialiste secteur 1',                       unite:'EUR',        group:'br'},
+  {cle:'sante_br_specialiste_optam',                 label:'BR spécialiste OPTAM',                           unite:'EUR',        group:'br'},
+  {cle:'sante_br_specialiste_non_optam',             label:'BR spécialiste secteur 2 non OPTAM',             unite:'EUR',        group:'br'},
+  {cle:'sante_br_psychiatre_s1',                     label:'BR psychiatre / neurologue secteur 1',           unite:'EUR',        group:'br'},
+  {cle:'sante_br_teleconsultation',                  label:'BR téléconsultation',                            unite:'EUR',        group:'br'},
+  {cle:'sante_br_apc',                               label:'BR avis ponctuel de consultant',                 unite:'EUR',        group:'br'},
+  {cle:'sante_tarif_autorite_generaliste',           label:"Tarif d'autorité généraliste (secteur 3)",       unite:'EUR',        group:'br'},
+  {cle:'sante_tarif_autorite_specialiste',           label:"Tarif d'autorité spécialiste (secteur 3)",       unite:'EUR',        group:'br'},
+  {cle:'sante_valeur_lettre_cle_amk',                label:'Lettre-clé AMK (kinésithérapie)',                unite:'EUR',        group:'br'},
+  {cle:'sante_br_seance_kine',                       label:'BR séance de kiné de référence (coef. 7,5)',     unite:'EUR',        group:'br'},
+  // Taux par nature de soins
+  {cle:'sante_taux_dentaire',                        label:'Soins et prothèses dentaires',                   unite:'%',          group:'taux'},
+  {cle:'sante_taux_analyses_labo',                   label:'Analyses et examens de laboratoire',             unite:'%',          group:'taux'},
+  {cle:'sante_taux_auxiliaires_medicaux',            label:'Actes des auxiliaires médicaux',                 unite:'%',          group:'taux'},
+  {cle:'sante_taux_optique_appareillage',            label:'Optique, appareillage et prothèses',             unite:'%',          group:'taux'},
+  {cle:'sante_taux_aide_auditive',                   label:'Aides auditives',                                unite:'%',          group:'taux'},
+  {cle:'sante_taux_transport',                       label:'Transport sanitaire',                            unite:'%',          group:'taux'},
+  {cle:'sante_taux_hospitalisation_sejour',          label:'Frais de séjour hospitalier',                    unite:'%',          group:'taux'},
+  {cle:'sante_taux_hospitalisation_actes_lourds',    label:'Hospitalisation — actes lourds',                 unite:'%',          group:'taux'},
+  // Médicaments
+  {cle:'sante_taux_medicament_irremplacable',        label:'Irremplaçable et particulièrement coûteux',      unite:'%',          group:'medic'},
+  {cle:'sante_taux_medicament_smr_majeur',           label:'SMR majeur ou important',                        unite:'%',          group:'medic'},
+  {cle:'sante_taux_medicament_smr_modere',           label:'SMR modéré',                                     unite:'%',          group:'medic'},
+  {cle:'sante_taux_medicament_smr_faible',           label:'SMR faible',                                     unite:'%',          group:'medic'},
+  // 100 % santé — audiologie
+  {cle:'sante_audio_plv_classe1_20ans_plus',         label:'PLV classe I — 20 ans et plus',                  unite:'EUR/oreille',group:'audio'},
+  {cle:'sante_audio_br_classe1_2_20ans_plus',        label:'BR classe I et II — 20 ans et plus',             unite:'EUR/oreille',group:'audio'},
+  {cle:'sante_audio_plv_classe1_moins_20ans',        label:'PLV classe I — moins de 20 ans ou cécité',       unite:'EUR/oreille',group:'audio'},
+  {cle:'sante_audio_br_classe1_2_moins_20ans',       label:'BR classe I et II — moins de 20 ans ou cécité',  unite:'EUR/oreille',group:'audio'},
+  // 100 % santé — optique et dentaire
+  {cle:'sante_optique_plv_monture_100_sante',        label:'PLV monture 100 % santé',                        unite:'EUR',        group:'rac0'},
+  {cle:'sante_optique_plv_equipement_simple_min',    label:'PLV équipement verres simples — min',            unite:'EUR',        group:'rac0'},
+  {cle:'sante_optique_plv_equipement_simple_max',    label:'PLV équipement verres simples — max',            unite:'EUR',        group:'rac0'},
+  {cle:'sante_optique_plv_equipement_complexe_min',  label:'PLV équipement progressifs — min',               unite:'EUR',        group:'rac0'},
+  {cle:'sante_optique_plv_equipement_complexe_max',  label:'PLV équipement progressifs — max',               unite:'EUR',        group:'rac0'},
+  {cle:'sante_optique_br_monture',                   label:'BR monture (panier libre)',                      unite:'EUR',        group:'rac0'},
+  {cle:'sante_optique_br_verre_simple_foyer',        label:'BR verre simple foyer (panier libre)',           unite:'EUR/verre',  group:'rac0'},
+  {cle:'sante_dentaire_plv_couronne_metallique',     label:'PLV couronne métallique',                        unite:'EUR',        group:'rac0'},
+  {cle:'sante_dentaire_plv_couronne_ceramo_metallique', label:'PLV couronne céramo-métallique (dents visibles)', unite:'EUR',   group:'rac0'},
+  {cle:'sante_dentaire_plv_couronne_zircone',        label:'PLV couronne zircone monolithique',              unite:'EUR',        group:'rac0'},
+  {cle:'sante_dentaire_br_couronne',                 label:'BR couronne (panier libre)',                     unite:'EUR',        group:'rac0'},
+  {cle:'sante_dentaire_prix_moyen_avant_reforme',    label:'Repère — prix moyen avant réforme',              unite:'EUR',        group:'rac0'},
+  {cle:'sante_dentaire_rac_moyen_avant_reforme',     label:'Repère — RAC moyen avant réforme',               unite:'EUR',        group:'rac0'},
+  // Honoraires d'exemple
+  {cle:'sante_honoraire_ex_generaliste_optam',       label:'Généraliste OPTAM',                              unite:'EUR',        group:'hono'},
+  {cle:'sante_honoraire_ex_generaliste_non_optam',   label:'Généraliste secteur 2 non OPTAM',                unite:'EUR',        group:'hono'},
+  {cle:'sante_honoraire_ex_specialiste_optam',       label:'Spécialiste OPTAM',                              unite:'EUR',        group:'hono'},
+  {cle:'sante_honoraire_ex_specialiste_non_optam',   label:'Spécialiste secteur 2 non OPTAM',                unite:'EUR',        group:'hono'},
+  {cle:'sante_honoraire_ex_generaliste_s3',          label:'Généraliste secteur 3',                          unite:'EUR',        group:'hono'},
+  {cle:'sante_honoraire_ex_specialiste_s3',          label:'Spécialiste secteur 3',                          unite:'EUR',        group:'hono'},
+  // --- Ajoutés : présents en base, jusqu'ici absents de cet écran ---
+  {cle:'sante_br_psychiatre_non_optam',              label:'BR psychiatre secteur 2 non OPTAM',              unite:'EUR',        group:'br'},
+  {cle:'sante_psychiatrie_acces_direct_age_min',     label:'Accès direct psychiatre — âge minimum',          unite:'ans',        group:'parc'},
+  {cle:'sante_psychiatrie_acces_direct_age_max',     label:'Accès direct psychiatre — âge maximum',          unite:'ans',        group:'parc'},
+  {cle:'sante_hors_parcours_majoration_points',      label:'Hors parcours — minoration du taux (en points)', unite:'%',          group:'parc'},
+  {cle:'sante_optique_br_monture_100_sante',         label:'BR monture panier 100 % santé',                  unite:'EUR',        group:'rac0'},
+  {cle:'sante_optique_br_verre_simple_100_sante',    label:'BR verre simple panier 100 % santé',             unite:'EUR/verre',  group:'rac0'},
+];
+
+function renderSanteFields(){
+  const groups={part:[],parc:[],br:[],taux:[],medic:[],audio:[],rac0:[],hono:[]};
+  SANTE_PARAMS.forEach(p=>{ if(groups[p.group]) groups[p.group].push(p); });
+  Object.keys(groups).forEach(g=>{
+    const cont=document.getElementById('santeGroup-'+g); if(!cont) return;
+    const items=groups[g]; let html='';
+    for(let i=0;i<items.length;i+=2){
+      html+='<div class="form-row">';
+      for(let j=i;j<Math.min(i+2,items.length);j++){
+        const p=items[j];
+        const u = p.unite==='%' ? ' (décimal)' : (p.unite ? ' ('+p.unite.replace('EUR','€')+')' : '');
+        html+='<div class="form-field"><label>'+p.label+u+'</label>'
+            + '<input type="number" step="0.01" id="sf_'+p.cle+'" oninput="marquerSante(\''+p.cle+'\')">'
+            + '<span class="sf-hint" id="sfh_'+p.cle+'"></span></div>';
+      }
+      html+='</div>';
+    }
+    cont.innerHTML=html;
+  });
+}
+
+// Valeurs telles que chargées : sert à savoir ce qui a réellement changé.
+let santeInitial = {};
+let santePending = [];
+
+async function chargerSante(){
+  const {data,error}=await db.from('parametres_sante').select('cle,valeur,date_effet,updated_at');
+  if(error){
+    showToast('Table santé introuvable — lancez maj_sante.sql','error');
+    return;
+  }
+  if(!data || !data.length){
+    showToast('Table santé vide — lancez maj_sante.sql pour charger les paramètres','error');
+    return;
+  }
+  santeInitial={};
+  let maj=null, inconnus=[];
+  data.forEach(r=>{
+    santeInitial[r.cle]={valeur:Number(r.valeur), date_effet:r.date_effet?String(r.date_effet).slice(0,10):null};
+    const el=document.getElementById('sf_'+r.cle);
+    if(el){ el.value = r.valeur; }
+    else { inconnus.push(r.cle); }
+    if(r.updated_at && (!maj || r.updated_at>maj)) maj=r.updated_at;
+  });
+  if(maj) document.getElementById('lastUpdateSante').textContent = fmtDate(maj);
+  SANTE_PARAMS.forEach(p=>marquerSante(p.cle));
+  fermerRecapSante();
+  const av=document.getElementById('santeAvertissement');
+  if(av) av.innerHTML = inconnus.length
+    ? 'Attention : '+inconnus.length+' paramètre(s) en base ne figurent pas sur cet écran et ne sont donc pas modifiables ici : '+inconnus.join(', ')+'.'
+    : '';
+}
+
+// Signale à l'écran qu'une valeur diffère de celle qui a été chargée.
+function marquerSante(cle){
+  const el=document.getElementById('sf_'+cle); if(!el) return;
+  const hint=document.getElementById('sfh_'+cle);
+  const ref=santeInitial[cle];
+  const v=el.value===''?null:Number(el.value);
+  const change = ref && v!==null && v!==ref.valeur;
+  el.classList.toggle('sf-mod', !!change);
+  if(hint){
+    hint.textContent = change
+      ? 'modifié — valeur en vigueur : '+ref.valeur+(ref.date_effet?' depuis le '+ref.date_effet.split('-').reverse().join('/'):'')
+      : '';
+    hint.classList.toggle('on', !!change);
+  }
+}
+
+// Bouton principal : ne enregistre rien, prépare le récapitulatif.
+function enregistrerSante(){
+  document.getElementById('santeResult').innerHTML='';
+  santePending = SANTE_PARAMS.map(p=>{
+    const ref=santeInitial[p.cle];
+    const v=numOrNull('sf_'+p.cle);
+    if(!ref || v===null || v===ref.valeur) return null;
+    return {cle:p.cle, label:p.label, unite:p.unite, avant:ref.valeur, apres:v,
+            date_actuelle:ref.date_effet, mode:'nouvelle',
+            date:new Date().toISOString().slice(0,10), motif:''};
+  }).filter(Boolean);
+
+  if(!santePending.length){
+    showToast('Aucune valeur modifiée — rien à enregistrer');
+    return;
+  }
+  renderRecapSante();
+  document.getElementById('santeRecapCard').style.display='block';
+  document.getElementById('santeRecapCard').scrollIntoView({behavior:'smooth', block:'center'});
+}
+
+function renderRecapSante(){
+  const c=document.getElementById('santeRecap');
+  c.innerHTML = santePending.map((m,i)=>`
+    <div class="sr-line" id="srl${i}">
+      <div class="sr-head">${m.label} <span class="sr-cle">${m.cle}</span></div>
+      <div class="sr-val">${m.avant} <span class="sr-arrow">→</span> <strong>${m.apres}</strong>
+        ${m.unite==='%'?'(décimal)':(m.unite?'('+m.unite.replace('EUR','€')+')':'')}</div>
+      <div class="sr-choice">
+        <label><input type="radio" name="mode${i}" value="nouvelle" ${m.mode==='nouvelle'?'checked':''}
+               onchange="majModeSante(${i},'nouvelle')"> Nouvelle valeur — le barème a changé</label>
+        <label><input type="radio" name="mode${i}" value="correction" ${m.mode==='correction'?'checked':''}
+               onchange="majModeSante(${i},'correction')"> Corriger une erreur de saisie</label>
+      </div>
+      <div class="sr-fields" id="srf${i}">${renderChampsSante(i)}</div>
+    </div>`).join('');
+}
+
+function renderChampsSante(i){
+  const m=santePending[i];
+  if(m.mode==='nouvelle'){
+    return `<label class="sr-lab">Date d'effet — à partir de quand cette valeur s'applique</label>
+      <input type="date" value="${m.date}" onchange="majDateSante(${i}, this.value)">
+      ${m.date_actuelle?`<span class="sr-note">doit être postérieure au ${m.date_actuelle.split('-').reverse().join('/')}</span>`:''}`;
+  }
+  return `<label class="sr-lab">Motif de la correction (obligatoire)</label>
+    <input type="text" placeholder="ex : saisie 31 au lieu de 30,50" value="${m.motif}"
+           oninput="majMotifSante(${i}, this.value)">
+    <span class="sr-note">ne crée pas de nouvelle version : remplace la valeur en vigueur</span>`;
+}
+
+function majModeSante(i, mode){ santePending[i].mode=mode; document.getElementById('srf'+i).innerHTML=renderChampsSante(i); }
+function majDateSante(i, v){ santePending[i].date=v; }
+function majMotifSante(i, v){ santePending[i].motif=v; }
+function appliquerDateSante(){
+  const d=document.getElementById('santeDateGlobale').value;
+  if(!d){ showToast('Choisissez une date','error'); return; }
+  santePending.forEach(m=>{ if(m.mode==='nouvelle') m.date=d; });
+  renderRecapSante();
+}
+function fermerRecapSante(){
+  const c=document.getElementById('santeRecapCard'); if(c) c.style.display='none';
+  santePending=[];
+}
+
+// Enregistrement réel : une ligne à la fois, pour qu'un refus n'annule pas les autres.
+async function confirmerSante(){
+  const btn=document.getElementById('btnConfirmSante'); btn.disabled=true; btn.textContent='Enregistrement…';
+  const res=document.getElementById('santeResult');
+  const lignes=[];
+  for(const m of santePending){
+    if(m.mode==='nouvelle'){
+      if(!m.date){ lignes.push({cle:m.cle, ok:false, msg:'Aucune date d\'effet saisie.'}); continue; }
+      if(m.date_actuelle && m.date<=m.date_actuelle){
+        lignes.push({cle:m.cle, ok:false,
+          msg:'La date d\'effet doit être postérieure au '+m.date_actuelle.split('-').reverse().join('/')+
+              '. S\'il s\'agit de corriger une erreur, choisissez « Corriger une erreur de saisie ».'});
+        continue;
+      }
+      const r=await db.from('parametres_sante')
+        .update({valeur:m.apres, date_effet:m.date, updated_at:new Date().toISOString()})
+        .eq('cle', m.cle);
+      lignes.push({cle:m.cle, ok:!r.error, msg:r.error?r.error.message:'Nouvelle valeur enregistrée, effet au '+m.date.split('-').reverse().join('/')+'.'});
+    }else{
+      if(!m.motif.trim()){ lignes.push({cle:m.cle, ok:false, msg:'Une correction exige un motif écrit.'}); continue; }
+      const r=await db.rpc('corriger_parametre_sante', {p_cle:m.cle, p_valeur:m.apres, p_motif:m.motif.trim()});
+      lignes.push({cle:m.cle, ok:!r.error, msg:r.error?r.error.message:'Correction enregistrée, sans nouvelle version.'});
+    }
+  }
+  btn.disabled=false; btn.innerHTML='Confirmer l\'enregistrement';
+  const ok=lignes.filter(l=>l.ok).length, ko=lignes.length-ok;
+  res.innerHTML='<div class="sres-title">'+ok+' enregistrement(s) réussi(s)'+(ko?', '+ko+' refusé(s)':'')+'</div>'
+    + lignes.map(l=>'<div class="sres-line '+(l.ok?'ok':'err')+'"><strong>'+l.cle+'</strong><br>'
+        + String(l.msg).replace(/\n/g,'<br>')+'</div>').join('');
+  if(ok) await chargerSante();
+  if(ko) document.getElementById('santeRecapCard').style.display='none';
+}
+
+// Historique : les dernières valeurs remplacées, lues dans le journal.
+async function historiqueSante(){
+  const res=document.getElementById('santeResult');
+  res.innerHTML='<div class="sres-title">Chargement de l\'historique…</div>';
+  const {data,error}=await db.from('parametres_sante_journal')
+    .select('cle,valeur,valide_du,valide_au,corrige_le,corrige_motif')
+    .order('valide_du',{ascending:false}).limit(60);
+  if(error){ res.innerHTML='<div class="sres-line err">'+error.message+'</div>'; return; }
+  const f=d=>d?String(d).slice(0,10).split('-').reverse().join('/'):'—';
+  res.innerHTML='<div class="sres-title">Historique des valeurs ('+data.length+' dernières)</div>'
+    + '<table class="dr-table"><thead><tr><th>Paramètre</th><th>Valeur</th><th>Du</th><th>Au</th><th>Correction</th></tr></thead><tbody>'
+    + data.map(r=>'<tr><td>'+r.cle+'</td><td>'+r.valeur+'</td><td>'+f(r.valide_du)+'</td><td>'
+        +(r.valide_au?f(r.valide_au):'<em>en vigueur</em>')+'</td><td>'+(r.corrige_motif||'')+'</td></tr>').join('')
+    + '</tbody></table>';
+}
+
+// ===================== TNS (parametres_tns) =====================
+const TNS_PARAMS=[
+// Plafonds (PASS)
+{cle:'tns_pass', label:'PASS (année en cours)', unite:'€', group:'pass'},
+{cle:'tns_pass_n1', label:'PASS (année N-1)', unite:'€', group:'pass'},
+// Cotisations
+{cle:'tns_ij_taux', label:'Indemnités journalières (≤ 5 PASS)', unite:'%', group:'cot'},
+{cle:'tns_invdeces_taux', label:'Invalidité-décès (≤ 1 PASS)', unite:'%', group:'cot'},
+{cle:'tns_retraite_base_t1', label:'Retraite de base (≤ 1 PASS)', unite:'%', group:'cot'},
+{cle:'tns_retraite_base_t2', label:'Retraite de base (au-delà 1 PASS)', unite:'%', group:'cot'},
+{cle:'tns_retraite_comp_t1', label:'Retraite comp. (≤ 1 PASS)', unite:'%', group:'cot'},
+{cle:'tns_retraite_comp_t2', label:'Retraite comp. (1 à 4 PASS)', unite:'%', group:'cot'},
+{cle:'tns_maladie1_taux_max', label:'Maladie-maternité (taux max)', unite:'%', group:'cot'},
+{cle:'tns_maladie1_taux_sup3', label:'Maladie (au-delà 3 PASS)', unite:'%', group:'cot'},
+{cle:'tns_allocfam_taux_max', label:'Allocations familiales (taux max)', unite:'%', group:'cot'},
+{cle:'tns_csg_taux', label:'CSG', unite:'%', group:'cot'},
+{cle:'tns_crds_taux', label:'CRDS', unite:'%', group:'cot'},
+{cle:'tns_retraite_min_assiette',label:'Minimum retraite (assiette)', unite:'€', group:'cot'},
+{cle:'tns_cfp_artisan', label:'CFP artisan (forfait)', unite:'€', group:'cot'},
+{cle:'tns_cfp_commercant', label:'CFP commerçant / PL (forfait)', unite:'€', group:'cot'},
+// Prestations
+{cle:'tns_presta_ij_max', label:'IJ maladie max / jour', unite:'€', group:'presta'},
+{cle:'tns_presta_ij_seuil_zero', label:'IJ = 0 si revenu moyen <', unite:'€', group:'presta'},
+{cle:'tns_presta_inv_partielle_taux',label:'Invalidité partielle PIPM (% du revenu)', unite:'%', group:'presta'},
+{cle:'tns_presta_inv_partielle_min',label:'PIPM : min mensuel', unite:'€', group:'presta'},
+{cle:'tns_presta_inv_partielle_max',label:'PIPM : max mensuel', unite:'€', group:'presta'},
+{cle:'tns_presta_inv_taux', label:'Invalidité totale PITD (% du revenu)', unite:'%', group:'presta'},
+{cle:'tns_presta_inv_totale_min', label:'PITD : min mensuel', unite:'€', group:'presta'},
+{cle:'tns_presta_inv_totale_max', label:'PITD : max mensuel', unite:'€', group:'presta'},
+{cle:'tns_presta_inv_mtp', label:'Majoration tierce personne (MTP)', unite:'€', group:'presta'},
+{cle:'tns_presta_deces_actif', label:'Capital décès (actif)', unite:'€', group:'presta'},
+{cle:'tns_presta_deces_retraite',label:'Capital décès (retraité)', unite:'€', group:'presta'},
+];
+function renderTnsFields(){
+const groups={pass:[],cot:[],presta:[]};
+TNS_PARAMS.forEach(p=>{ if(groups[p.group]) groups[p.group].push(p); });
+Object.keys(groups).forEach(g=>{
+const cont=document.getElementById('tnsGroup-'+g); if(!cont) return;
+const items=groups[g]; let html='';
+for(let i=0;i<items.length;i+=2){
+html+='<div class="form-row">';
+for(let j=i;j<Math.min(i+2,items.length);j++){
+const p=items[j];
+const step = (p.unite==='€'||p.unite==='%') ? '0.01' : '0.0001';
+const u = p.unite ? ' ('+p.unite+')' : '';
+html+=`<div class="form-field"><label>${p.label}${u}</label><input type="number" step="${step}" id="tnsf_${p.cle}"></div>`;
+}
+html+='</div>';
+}
+cont.innerHTML=html;
+});
+}
+async function chargerTns(){
+const {data,error}=await db.from('parametres_tns').select('cle,valeur,date_effet,updated_at');
+if(error){
+showToast('Table TNS introuvable — lancez parametres_tns.sql','error');
+return;
+}
+let maj=null;
+data.forEach(r=>{
+const el=document.getElementById('tnsf_'+r.cle);
+if(el) el.value = r.valeur;
+if(r.updated_at && (!maj || r.updated_at>maj)) maj=r.updated_at;
+});
+if(maj) document.getElementById('lastUpdateTns').textContent = fmtDate(maj);
+}
+async function enregistrerTns(){
+const btn=document.getElementById('btnSaveTns'); btn.disabled=true; btn.textContent='Enregistrement…';
+const now=new Date().toISOString();
+try{
+const params=TNS_PARAMS.map(p=>({
+cle:p.cle, valeur:numOrNull('tnsf_'+p.cle), unite:p.unite, libelle:p.label, updated_at:now
+})).filter(p=>p.valeur!==null);
+const dateEffet=strOrNull('tnsDateEffet');
+if(dateEffet) params.forEach(p=>p.date_effet=dateEffet);
+if(!params.length){ showToast('Aucune valeur à enregistrer','error'); return; }
+const r=await db.from('parametres_tns').upsert(params,{onConflict:'cle'});
+if(r.error) throw r.error;
+document.getElementById('lastUpdateTns').textContent=fmtDate(now);
+showToast('Paramètres TNS enregistrés ✓');
+}catch(err){ showToast('Erreur : '+(err.message||err),'error'); }
+finally{ btn.disabled=false; btn.innerHTML='💾 Enregistrer les TNS'; }
+}
+// ===================== ÉPARGNE (parametres_epargne) =====================
+// NB : comme pour la santé, le champ `libelle` n'est PAS renvoyé à l'enregistrement.
+// Les libellés complets, avec leurs références réglementaires, sont posés par
+// maj_epargne.sql et doivent survivre aux enregistrements faits depuis cet écran.
+const EPARGNE_PARAMS=[
+  {cle:'epargne_ps_taux_general', label:'Taux de droit commun sur les revenus du capital', unite:'%', step:'0.0001', group:'ps'},
+  {cle:'epargne_ps_taux_assurance_vie', label:'Assurance vie et contrats de capitalisation', unite:'%', step:'0.0001', group:'ps'},
+  {cle:'epargne_pfu_taux_ir', label:'Prélèvement forfaitaire unique — part impôt sur le revenu', unite:'%', step:'0.0001', group:'ps'},
+  {cle:'epargne_csg_taux', label:'CSG sur les revenus du capital', unite:'%', step:'0.0001', group:'ps'},
+  {cle:'epargne_crds_taux', label:'CRDS', unite:'%', step:'0.0001', group:'ps'},
+  {cle:'epargne_prelevement_solidarite', label:'Prélèvement de solidarité', unite:'%', step:'0.0001', group:'ps'},
+  {cle:'av_duree_seuil_annees', label:'Ancienneté ouvrant le régime favorable', unite:'ans', step:'1', group:'avr'},
+  {cle:'av_abattement_annuel_seul', label:'Abattement annuel sur les produits — personne seule', unite:'EUR', step:'0.01', group:'avr'},
+  {cle:'av_abattement_annuel_couple', label:'Abattement annuel sur les produits — couple soumis à imposition commune', unite:'EUR', step:'0.01', group:'avr'},
+  {cle:'av_taux_reduit', label:'Taux réduit après huit ans, sous le seuil de versements', unite:'%', step:'0.0001', group:'avr'},
+  {cle:'av_taux_pfu_ir', label:'Taux d\'impôt sur le revenu au-delà du seuil de versements', unite:'%', step:'0.0001', group:'avr'},
+  {cle:'av_seuil_versements', label:'Seuil de versements déclenchant le taux de 12,8 %', unite:'EUR', step:'0.01', group:'avr'},
+  {cle:'av_seuil_versements_couple', label:'Seuil de versements — couple', unite:'EUR', step:'0.01', group:'avr'},
+  {cle:'av_credit_impot_max_seul', label:'Crédit d\'impôt maximal — personne seule', unite:'EUR', step:'0.01', group:'avr'},
+  {cle:'av_credit_impot_max_couple', label:'Crédit d\'impôt maximal — couple', unite:'EUR', step:'0.01', group:'avr'},
+  {cle:'av_990i_abattement_beneficiaire', label:'Article 990 I — abattement par bénéficiaire', unite:'EUR', step:'0.01', group:'avt'},
+  {cle:'av_990i_taux_1', label:'Article 990 I — taux applicable après abattement', unite:'%', step:'0.0001', group:'avt'},
+  {cle:'av_990i_seuil_taux_2', label:'Article 990 I — seuil de passage au taux majoré', unite:'EUR', step:'0.01', group:'avt'},
+  {cle:'av_990i_taux_2', label:'Article 990 I — taux au-delà du seuil', unite:'%', step:'0.0001', group:'avt'},
+  {cle:'av_757b_abattement_global', label:'Article 757 B — abattement global', unite:'EUR', step:'0.01', group:'avt'},
+  {cle:'av_757b_age_pivot', label:'Âge pivot entre les deux régimes de transmission', unite:'ans', step:'1', group:'avt'},
+  {cle:'per_taux_deduction', label:'Plafond de déduction — pourcentage des revenus professionnels', unite:'%', step:'0.0001', group:'per'},
+  {cle:'per_plafond_coef_pass', label:'Plafond de déduction — nombre de PASS', unite:'× PASS', step:'0.01', group:'per'},
+  {cle:'per_plancher_coef_pass', label:'Plancher de déduction — fraction du PASS', unite:'× PASS', step:'0.01', group:'per'},
+  {cle:'per_ps_sortie', label:'Prélèvements sociaux sur les plus-values à la sortie en capital', unite:'%', step:'0.0001', group:'per'},
+  {cle:'per_ps_rente_taux_plein', label:'Prélèvements sociaux sur la rente issue de versements déduits — taux plein', unite:'%', step:'0.0001', group:'per'},
+  {cle:'per_rvtg_abattement_min', label:'Abattement de 10 % sur la rente — minimum par rentier', unite:'EUR', step:'0.01', group:'per'},
+  {cle:'per_rvtg_abattement_max', label:'Abattement de 10 % sur la rente — plafond par foyer fiscal', unite:'EUR', step:'0.01', group:'per'},
+  {cle:'per_report_plafond_annees', label:'Report des plafonds de déduction non utilisés — régime actuel', unite:'ans', step:'1', group:'per'},
+  {cle:'per_report_plafond_annees_anterieur', label:'Report des plafonds générés jusqu\'en 2025', unite:'ans', step:'1', group:'per'},
+  {cle:'per_age_limite_deduction', label:'Âge au-delà duquel les versements ne sont plus déductibles', unite:'ans', step:'1', group:'per'},
+  {cle:'per_tns_taux_1', label:'Plafond TNS — pourcentage du bénéfice imposable', unite:'%', step:'0.0001', group:'per'},
+  {cle:'per_tns_taux_2', label:'Plafond TNS — pourcentage de la fraction du bénéfice entre 1 et 8 PASS', unite:'%', step:'0.0001', group:'per'},
+  {cle:'per_tns_borne_sup_pass', label:'Plafond TNS — borne supérieure de la fraction majorée', unite:'× PASS', step:'0.01', group:'per'},
+  {cle:'per_rvtg_abattement', label:'Sortie en rente, versements déduits — abattement', unite:'%', step:'0.0001', group:'per'},
+  {cle:'per_990i_abattement', label:'PER assurantiel — abattement en cas de décès avant 70 ans', unite:'EUR', step:'0.01', group:'per'},
+  {cle:'rvto_fraction_imposable_moins_50', label:'Fraction imposable — moins de 50 ans', unite:'%', step:'0.0001', group:'rvto'},
+  {cle:'rvto_fraction_imposable_50_59', label:'Fraction imposable — de 50 à 59 ans', unite:'%', step:'0.0001', group:'rvto'},
+  {cle:'rvto_fraction_imposable_60_69', label:'Fraction imposable — de 60 à 69 ans', unite:'%', step:'0.0001', group:'rvto'},
+  {cle:'rvto_fraction_imposable_70_plus', label:'Fraction imposable — 70 ans et plus', unite:'%', step:'0.0001', group:'rvto'},
+  {cle:'rvto_ps_taux', label:'Prélèvements sociaux sur la fraction imposable', unite:'%', step:'0.0001', group:'rvto'},
+  {cle:'arbitrage_taux_livret_a', label:'Taux du livret A', unite:'%', step:'0.0001', group:'arb'},
+  {cle:'arbitrage_taux_ldds', label:'Taux du LDDS', unite:'%', step:'0.0001', group:'arb'},
+  {cle:'arbitrage_taux_lep', label:'Taux du LEP', unite:'%', step:'0.0001', group:'arb'},
+  {cle:'arbitrage_taux_cel', label:'Taux du CEL', unite:'%', step:'0.0001', group:'arb'},
+  {cle:'arbitrage_taux_livret_fiscalise', label:'Taux d\'un livret fiscalisé — hypothèse de comparaison', unite:'%', step:'0.0001', group:'arb'},
+  {cle:'arbitrage_taux_fonds_euros', label:'Rendement d\'un fonds en euros — hypothèse de comparaison', unite:'%', step:'0.0001', group:'arb'},
+  {cle:'livret_a_plafond', label:'Livret A — plafond de dépôt', unite:'EUR', step:'0.01', group:'livrets'},
+  {cle:'ldds_plafond', label:'LDDS — plafond de dépôt', unite:'EUR', step:'0.01', group:'livrets'},
+  {cle:'lep_plafond', label:'LEP — plafond de dépôt', unite:'EUR', step:'0.01', group:'livrets'},
+  {cle:'livret_jeune_plafond', label:'Livret Jeune — plafond de dépôt', unite:'EUR', step:'0.01', group:'livrets'},
+  {cle:'livret_jeune_age_min', label:'Livret Jeune — âge minimal', unite:'ans', step:'1', group:'livrets'},
+  {cle:'livret_jeune_age_max', label:'Livret Jeune — âge maximal', unite:'ans', step:'1', group:'livrets'},
+  {cle:'cel_plafond', label:'CEL — plafond', unite:'EUR', step:'0.01', group:'epl'},
+  {cle:'pel_plafond', label:'PEL — plafond de versements', unite:'EUR', step:'0.01', group:'epl'},
+  {cle:'pel_versement_initial_min', label:'PEL — versement minimal à l\'ouverture', unite:'EUR', step:'0.01', group:'epl'},
+  {cle:'pel_versement_annuel_min', label:'PEL — versements périodiques minimaux par an', unite:'EUR', step:'0.01', group:'epl'},
+  {cle:'pel_duree_min_annees', label:'PEL — durée minimale', unite:'ans', step:'1', group:'epl'},
+  {cle:'pel_duree_max_annees', label:'PEL — durée maximale de versements (10 ans)', unite:'ans', step:'1', group:'epl'},
+  {cle:'pel_taux_plans_depuis_2024', label:'PEL — taux des plans ouverts en 2024', unite:'%', step:'0.0001', group:'epl'},
+  {cle:'interets_quinzaines_par_an', label:'Nombre de quinzaines de calcul par an', unite:'quinzaines', step:'1', group:'int'},
+  {cle:'interets_capitalisation_mois', label:'Mois de capitalisation des intérêts', unite:'mois', step:'1', group:'int'},
+  {cle:'av_pfl_moins_4_ans', label:'Prélèvement libératoire — contrat de moins de 4 ans', unite:'%', step:'0.0001', group:'avanc'},
+  {cle:'av_pfl_4_a_8_ans', label:'Prélèvement libératoire — contrat de 4 à 8 ans', unite:'%', step:'0.0001', group:'avanc'},
+  {cle:'av_pfl_apres_8_ans', label:'Prélèvement libératoire — contrat de plus de 8 ans', unite:'%', step:'0.0001', group:'avanc'},
+  {cle:'livret_a_depot_ouverture', label:'Livret A — dépôt minimum à l\'ouverture', unite:'EUR', step:'0.01', group:'livrets'},
+  {cle:'livret_a_taux_precedent', label:'Livret A — taux précédent (jusqu\'au 31/07/2026)', unite:'%', step:'0.0001', group:'livrets'},
+  {cle:'ldds_depot_ouverture', label:'LDDS — dépôt minimum à l\'ouverture', unite:'EUR', step:'0.01', group:'livrets'},
+  {cle:'lep_depot_ouverture', label:'LEP — dépôt minimum à l\'ouverture', unite:'EUR', step:'0.01', group:'livrets'},
+  {cle:'lep_taux_formule', label:'LEP — taux qu\'aurait donné la formule réglementaire', unite:'%', step:'0.0001', group:'livrets'},
+  {cle:'livret_jeune_depot_ouverture', label:'Livret Jeune — dépôt minimum à l\'ouverture', unite:'EUR', step:'0.01', group:'livrets'},
+  {cle:'livret_jeune_taux_plancher', label:'Livret Jeune — taux plancher réglementaire', unite:'%', step:'0.0001', group:'livrets'},
+  {cle:'cel_depot_ouverture', label:'CEL — dépôt minimum à l\'ouverture', unite:'EUR', step:'0.01', group:'epl'},
+  {cle:'cel_versement_min', label:'CEL — versement minimum ultérieur', unite:'EUR', step:'0.01', group:'epl'},
+  {cle:'cel_fiscalite_ir_annee', label:'CEL — année d\'ouverture à partir de laquelle les intérêts sont imposés', unite:'année', step:'1', group:'epl'},
+  {cle:'pel_duree_plan_max_annees', label:'PEL — durée maximale du plan (15 ans)', unite:'ans', step:'1', group:'epl'},
+  {cle:'pel_versement_mensuel_min', label:'PEL — équivalent mensuel du versement minimum', unite:'EUR', step:'0.01', group:'epl'},
+  {cle:'pel_versement_trimestriel_min', label:'PEL — équivalent trimestriel du versement minimum', unite:'EUR', step:'0.01', group:'epl'},
+  {cle:'pel_versement_semestriel_min', label:'PEL — équivalent semestriel du versement minimum', unite:'EUR', step:'0.01', group:'epl'},
+  {cle:'pel_taux_2026', label:'PEL — taux des plans ouverts depuis le 01/01/2026', unite:'%', step:'0.0001', group:'epl'},
+  {cle:'pel_taux_2025', label:'PEL — taux des plans ouverts en 2025', unite:'%', step:'0.0001', group:'epl'},
+  {cle:'pel_taux_2023', label:'PEL — taux des plans ouverts en 2023', unite:'%', step:'0.0001', group:'epl'},
+  {cle:'pel_taux_2016_2022', label:'PEL — taux des plans ouverts du 01/08/2016 au 31/12/2022', unite:'%', step:'0.0001', group:'epl'},
+  {cle:'pel_taux_pret_2026', label:'PEL — taux du prêt pour un plan ouvert en 2026', unite:'%', step:'0.0001', group:'epl'},
+  {cle:'pel_fiscalite_ir_annee', label:'PEL — année d\'ouverture à partir de laquelle les intérêts sont imposés', unite:'année', step:'1', group:'epl'},
+  {cle:'quinzaine_1_debut', label:'Premier jour de la première quinzaine', unite:'jour', step:'1', group:'int'},
+  {cle:'quinzaine_1_fin', label:'Dernier jour de la première quinzaine', unite:'jour', step:'1', group:'int'},
+  {cle:'quinzaine_2_debut', label:'Premier jour de la seconde quinzaine', unite:'jour', step:'1', group:'int'},
+];
+
+function renderEpargneFields(){
+  const groups={ps:[],avr:[],avt:[],per:[],rvto:[],arb:[],livrets:[],epl:[],int:[],avanc:[]};
+  EPARGNE_PARAMS.forEach(p=>{ if(groups[p.group]) groups[p.group].push(p); });
+  Object.keys(groups).forEach(g=>{
+    const cont=document.getElementById('epGroup-'+g); if(!cont) return;
+    const items=groups[g]; let html='';
+    for(let i=0;i<items.length;i+=2){
+      html+='<div class="form-row">';
+      for(let j=i;j<Math.min(i+2,items.length);j++){
+        const p=items[j];
+        const u = p.unite==='%' ? ' (décimal)' : (p.unite ? ' ('+p.unite.replace('EUR','€')+')' : '');
+        html+=`<div class="form-field"><label>${p.label}${u}</label><input type="number" step="${p.step}" id="ep_${p.cle}"></div>`;
+      }
+      html+='</div>';
+    }
+    cont.innerHTML=html;
+  });
+}
+
+async function chargerEpargne(){
+  const {data,error}=await db.from('parametres_epargne').select('cle,valeur,date_effet,updated_at');
+  if(error){ showToast('Table épargne introuvable — lancez maj_epargne.sql','error'); return; }
+  if(!data || !data.length){ showToast('Table épargne vide — lancez maj_epargne.sql','error'); return; }
+  let maj=null;
+  data.forEach(r=>{
+    const el=document.getElementById('ep_'+r.cle);
+    if(el) el.value = r.valeur;
+    if(r.updated_at && (!maj || r.updated_at>maj)) maj=r.updated_at;
+  });
+  if(maj) document.getElementById('lastUpdateEpargne').textContent = fmtDate(maj);
+}
+
+async function enregistrerEpargne(){
+  const btn=document.getElementById('btnSaveEpargne'); btn.disabled=true; btn.textContent='Enregistrement…';
+  const now=new Date().toISOString();
+  try{
+    const params=EPARGNE_PARAMS.map(p=>({
+      cle:p.cle, valeur:numOrNull('ep_'+p.cle), unite:p.unite, updated_at:now
+    })).filter(p=>p.valeur!==null);
+    // Dates d'effet heterogenes (27/09/2017, 01/01/2024, 01/01/2026, 01/08/2026...) :
+    // on n'ecrit une date globale que si la case est explicitement cochee.
+    const appliquer=document.getElementById('epAppliquerDate').checked;
+    const dateEffet=strOrNull('epDateEffet');
+    if(appliquer && dateEffet) params.forEach(p=>p.date_effet=dateEffet);
+    if(!params.length){ showToast('Aucune valeur à enregistrer','error'); return; }
+    const r=await db.from('parametres_epargne').upsert(params,{onConflict:'cle'});
+    if(r.error) throw r.error;
+    document.getElementById('lastUpdateEpargne').textContent=fmtDate(now);
+    showToast('Épargne enregistrée ✓ ('+params.length+' paramètres)');
+  }catch(err){ showToast('Erreur : '+(err.message||err),'error'); }
+  finally{ btn.disabled=false; btn.innerHTML='💾 Enregistrer l\'épargne'; }
+}
+
+// ===================== INIT =====================
+renderPrevoyanceFields();
+renderSanteFields();
+renderEpargneFields();
+renderTnsFields();
+checkSession();
+</script>
+</body>
+
+</html>
+</body>
+</html>
+
+</html>
+</body>
+</html>

@@ -225,6 +225,7 @@ tr.satis-total td{border-top:2px solid var(--prune-fonce);font-weight:700;backgr
     <button data-onglet="questions">Questions <span class="pastille" id="pastille-questions" hidden></span></button>
     <button data-onglet="remarques">Remarques <span class="pastille" id="pastille-remarques" hidden></span></button>
     <button data-onglet="veille" id="onglet-veille" hidden>Mises à jour <span class="pastille" id="pastille-veille" hidden></span></button>
+    <button type="button" id="onglet-parametres" hidden onclick="location.href='parametres.html'">Paramètres ↗</button>
   </nav>
 
   <main>
@@ -879,7 +880,7 @@ tr.satis-total td{border-top:2px solid var(--prune-fonce);font-weight:700;backgr
       else location.reload();
     });
     Array.prototype.forEach.call(document.querySelectorAll('nav button'), function (b) {
-      b.addEventListener('click', function () { ouvrirOnglet(this.dataset.onglet); });
+      b.addEventListener('click', function () { if (this.dataset.onglet) ouvrirOnglet(this.dataset.onglet); });
     });
 
     $('#btn-creer').addEventListener('click', creerSeance);
@@ -3314,7 +3315,9 @@ tr.satis-total td{border-top:2px solid var(--prune-fonce);font-weight:700;backgr
     ]).then(function (r) {
       VEILLE_ACCES = r[0] === true || r[1] === true;
       $('#onglet-veille').hidden = !VEILLE_ACCES;
+      $('#onglet-parametres').hidden = !VEILLE_ACCES;
       if (!VEILLE_ACCES) return;
+      if (location.hash === '#veille') ouvrirOnglet('veille');
       Array.prototype.forEach.call(document.querySelectorAll('#filtres-veille button'), function (b) {
         b.addEventListener('click', function () {
           Array.prototype.forEach.call(document.querySelectorAll('#filtres-veille button'), function (x) {
