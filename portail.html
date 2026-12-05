@@ -2144,8 +2144,17 @@ textarea:focus{border-color:var(--prune); outline:none; box-shadow:0 0 0 3px var
     var ouvertA = new Date().toISOString();
     marquerOuverture(e);
 
-    contenu().from('questions').select('id,ref,ordre,type,enonce,propositions,points,groupe,consigne')
-      .eq('etape_id', e.id).order('ordre', { ascending: true })
+    /* Valeurs datées (05/12/2026) : les renvois [[cle]] ou [[expression]] des
+       énoncés, propositions et consignes sont calculés par le serveur à la date
+       de la séance (contenu.questions_seance), avec le même moteur que la
+       correction. Si la fonction n'est pas encore installée, lecture directe. */
+    var lireQuestions = function () {
+      return contenu().from('questions').select('id,ref,ordre,type,enonce,propositions,points,groupe,consigne')
+        .eq('etape_id', e.id).order('ordre', { ascending: true });
+    };
+    Promise.resolve(contenu().rpc('questions_seance', { p_session_id: etat.seance.id, p_etape_id: e.id }))
+      .then(function (r) { return (r && !r.error && r.data) ? r : lireQuestions(); },
+            function () { return lireQuestions(); })
       .then(function (r) {
         var qs = r.data || [];
         if (!qs.length) { p.innerHTML = tete + '<p class="muted">Aucune question dans cette étape.</p>'; return; }
