@@ -183,6 +183,21 @@ footer{text-align:center;color:var(--gris-moyen);font-size:.72rem;padding:1.5rem
 tr.satis-sousligne td{background:#FAF6F8;font-size:.83rem}
 tr.satis-sousligne td:first-child{padding-left:1.6rem}
 tr.satis-total td{border-top:2px solid var(--prune-fonce);font-weight:700;background:var(--prune-clair)}
+.alerte-books{display:flex;align-items:center;gap:.8rem;flex-wrap:wrap;background:#FFF4E0;border:1px solid #F0D2A0;
+  border-left:4px solid #9A5B00;border-radius:10px;padding:.75rem 1rem;margin-bottom:1.2rem;color:#6B3F00;font-size:.92rem}
+.alerte-books[hidden]{display:none}
+.alerte-books b{color:#6B3F00}
+.alerte-books .btn{margin-left:auto}
+.books-doc{border-top:1px solid var(--trame);padding-top:.8rem;margin-top:.9rem}
+.books-doc h3{font-size:.98rem;color:var(--prune-fonce);margin:0 0 .4rem;display:flex;align-items:center;gap:.6rem;flex-wrap:wrap}
+.books-doc h3 .btn-mini{margin-left:auto}
+table.books{width:100%;border-collapse:collapse;font-size:.88rem;table-layout:fixed}
+table.books th{font-size:.72rem;text-transform:uppercase;letter-spacing:.04em;color:var(--gris-moyen);text-align:left;padding:.35rem .5rem;border-bottom:1px solid var(--trame)}
+table.books td{padding:.45rem .5rem;border-bottom:1px solid #F1EAEF;vertical-align:top}
+table.books td.num,table.books th.num{text-align:right;white-space:nowrap}
+table.books td.maj{font-weight:700;color:#9A5B00}
+table.books td.act{text-align:right}
+.books-ok{color:#2F7A4F;font-weight:600}
 </style>
 </head>
 <body>
@@ -225,10 +240,12 @@ tr.satis-total td{border-top:2px solid var(--prune-fonce);font-weight:700;backgr
     <button data-onglet="questions">Questions <span class="pastille" id="pastille-questions" hidden></span></button>
     <button data-onglet="remarques">Remarques <span class="pastille" id="pastille-remarques" hidden></span></button>
     <button data-onglet="veille" id="onglet-veille" hidden>Mises à jour <span class="pastille" id="pastille-veille" hidden></span></button>
+    <button data-onglet="books" id="onglet-books" hidden>Books formateur <span class="pastille" id="pastille-books" hidden></span></button>
     <button type="button" id="onglet-parametres" hidden onclick="location.href='parametres.html'">Paramètres ↗</button>
   </nav>
 
   <main>
+    <div class="alerte-books" id="alerte-books" hidden></div>
     <section id="vue-seances">
       <div class="sous-onglets" role="tablist">
         <button data-sous="ouvertes" class="actif">Séances ouvertes</button>
@@ -610,6 +627,19 @@ tr.satis-total td{border-top:2px solid var(--prune-fonce);font-weight:700;backgr
         <div id="liste-veille"></div>
       </div>
     </section>
+      <section id="vue-books" hidden>
+      <div class="carte">
+        <h2>Books formateur à mettre à jour</h2>
+        <p class="sub">Les books et les supports des portails formateur donnent des montants calculés avec les paramètres
+          en vigueur lors de leur rédaction. Quand un paramètre change, les montants concernés apparaissent ici.
+          Corrigez le book (Word), republiez-le sur le portail, puis cliquez « Book corrigé » : la nouvelle valeur
+          est enregistrée et l'écart disparaît de la page « Corrigés à jour » vue par les formateurs.
+          Réservé à l'administrateur.</p>
+        <div class="actions"><button type="button" class="btn-mini" id="btn-books-recharger">Recalculer</button></div>
+        <div id="msg-books"></div>
+        <div id="liste-books"><p class="muted">Calcul en cours…</p></div>
+      </div>
+    </section>
   </main>
 
 </div>
@@ -934,7 +964,7 @@ tr.satis-total td{border-top:2px solid var(--prune-fonce);font-weight:700;backgr
 
     $('#btn-enroler').addEventListener('click', enroler);
 
-    chargerReferences().then(function () { chargerSeances(); dessinerGroupes(); compterQuestions(); compterRemarques(); initVeille(); });
+    chargerReferences().then(function () { chargerSeances(); dessinerGroupes(); compterQuestions(); compterRemarques(); initVeille(); initBooks(); });
   }
 
   function ouvrirOnglet(nom) {
@@ -951,6 +981,7 @@ tr.satis-total td{border-top:2px solid var(--prune-fonce);font-weight:700;backgr
     $('#vue-questions').hidden = nom !== 'questions';
     $('#vue-remarques').hidden = nom !== 'remarques';
     $('#vue-veille').hidden = nom !== 'veille';
+    $('#vue-books').hidden = nom !== 'books';
     if (nom === 'seances') chargerSeances();
     if (nom === 'groupes') dessinerGroupes();
     if (nom === 'stagiaires') chargerStagiaires();
@@ -961,6 +992,7 @@ tr.satis-total td{border-top:2px solid var(--prune-fonce);font-weight:700;backgr
     if (nom === 'questions') chargerQuestions();
     if (nom === 'remarques') chargerRemarques();
     if (nom === 'veille') chargerVeille();
+    if (nom === 'books') dessinerBooks();
   }
 
   /* ------------------------------------------------------------------ *
@@ -3286,6 +3318,167 @@ tr.satis-total td{border-top:2px solid var(--prune-fonce);font-weight:700;backgr
           .then(function () { return chargerRemarques(); })
           .catch(function (e) { b.disabled = false; alerte('#msg-remarques', e.message); });
       });
+    });
+  }
+
+
+  /* ------------------------------------------------------------------ *
+   * Books formateur à mettre à jour (administrateur seul)
+   * Les pages « Corrigés à jour » des portails formateur comparent les
+   * montants écrits dans les books aux paramètres de la base. On les
+   * charge ici dans des cadres invisibles (même origine github.io) et
+   * on reprend leur résultat : aucune formule n'est recopiée.
+   * Après correction d'un book, la valeur à jour est enregistrée dans
+   * public.books_valeurs (fonction books_valeur_enregistrer, rôle admin).
+   * ------------------------------------------------------------------ */
+  var BOOKS_PORTAILS = [
+    { titre: 'BNP CBA · Consolidation des acquis — Assurance de personne',
+      url: '../bnp_cba_portail_assurance_de_personne/Conso_des_acquis/corriges_a_jour/corriges_a_jour.html' },
+    { titre: 'BNP CBA · Pratique professionnelle RC — Assurance de personne',
+      url: '../bnp_cba_portail_assurance_de_personne/Pratique_pro/corriges_a_jour/corriges_a_jour.html' }
+  ];
+  var BOOKS = null, BOOKS_ARME = null;
+
+  function initBooks() {
+    if (!moi || moi.role !== 'admin') return;
+    $('#onglet-books').hidden = false;
+    $('#btn-books-recharger').addEventListener('click', function () { calculerBooks(true); });
+    if (location.hash === '#books') ouvrirOnglet('books');
+    calculerBooks(false);
+  }
+
+  function chargerPortailBooks(p) {
+    return new Promise(function (resoudre) {
+      var f = document.createElement('iframe');
+      f.setAttribute('aria-hidden', 'true'); f.tabIndex = -1;
+      f.style.cssText = 'position:absolute;width:10px;height:10px;left:-9999px;top:0;border:0;visibility:hidden';
+      var fini = false, t = setTimeout(function () { fin({ erreur: 'délai dépassé' }); }, 45000);
+      function fin(r) {
+        if (fini) return; fini = true; clearTimeout(t);
+        if (f.parentNode) f.parentNode.removeChild(f);
+        r.portail = p; resoudre(r);
+      }
+      f.onload = function () {
+        var essais = 0;
+        (function attendre() {
+          try {
+            var w = f.contentWindow;
+            if (w.TMK_CAJ && w.TMK_CAJ.resultat) {
+              w.TMK_CAJ.resultat.then(function (r) {
+                fin({ module: r.module, secours: r.secours, base: new URL(p.url, location.href).href,
+                      lignes: JSON.parse(JSON.stringify(r.lignes)) });
+              }, function () { fin({ erreur: 'calcul impossible' }); });
+              return;
+            }
+          } catch (e) { fin({ erreur: 'page inaccessible' }); return; }
+          if (++essais > 100) { fin({ erreur: 'page inaccessible' }); return; }
+          setTimeout(attendre, 100);
+        })();
+      };
+      f.src = p.url + '?_=' + Date.now();
+      document.body.appendChild(f);
+    });
+  }
+
+  function calculerBooks(afficher) {
+    $('#liste-books').innerHTML = '<p class="muted">Calcul en cours…</p>';
+    return Promise.all(BOOKS_PORTAILS.map(chargerPortailBooks)).then(function (res) {
+      BOOKS = res;
+      var n = 0;
+      res.forEach(function (r) { (r.lignes || []).forEach(function (l) { if (l.etat === 'ecart') n++; }); });
+      var p = $('#pastille-books'); p.textContent = n; p.hidden = !n;
+      var a = $('#alerte-books');
+      if (n) {
+        a.innerHTML = '<span>&#9888; <b>' + n + (n > 1 ? ' montants des books formateur ont changé'
+          : ' montant d’un book formateur a changé') + '</b> avec la mise à jour des paramètres.</span>' +
+          '<button type="button" class="btn" id="btn-alerte-books">Voir et mettre à jour</button>';
+        a.hidden = false;
+        $('#btn-alerte-books').addEventListener('click', function () { ouvrirOnglet('books'); });
+      } else { a.hidden = true; a.innerHTML = ''; }
+      if (afficher || !$('#vue-books').hidden) dessinerBooks();
+    });
+  }
+
+  function dessinerBooks() {
+    if (!BOOKS) { $('#liste-books').innerHTML = '<p class="muted">Calcul en cours…</p>'; return; }
+    var h = '';
+    BOOKS.forEach(function (r, ip) {
+      h += '<h3 style="margin-top:1rem">' + echappe(r.portail.titre) + '</h3>';
+      if (r.erreur) { h += '<div class="message err">Page « Corrigés à jour » inaccessible (' + echappe(r.erreur) + ').</div>'; return; }
+      if (r.secours) h += '<div class="message err">La base n’a pas répondu entièrement : certaines valeurs à jour viennent de la copie de secours. Recalculez avant d’enregistrer.</div>';
+      var ecarts = r.lignes.filter(function (l) { return l.etat === 'ecart'; });
+      var indispo = r.lignes.filter(function (l) { return l.etat === 'indispo'; }).length;
+      if (!ecarts.length) {
+        h += '<p class="books-ok">✓ Aucun écart sur ' + r.lignes.length + ' montants vérifiés.</p>';
+      }
+      if (indispo) h += '<p class="muted">' + indispo + ' valeur(s) non recalculée(s) : recalculez.</p>';
+      var docs = [];
+      ecarts.forEach(function (l) {
+        var d = docs.filter(function (x) { return x.lien === l.lien; })[0];
+        if (!d) { d = { lien: l.lien, document: l.document, lignes: [] }; docs.push(d); }
+        d.lignes.push(l);
+      });
+      docs.forEach(function (d, id) {
+        var mot = /book/.test(d.lien) ? 'Book corrigé' : 'Support corrigé';
+        h += '<div class="books-doc"><h3>' + echappe(d.document) +
+          ' <a class="muted" target="_blank" rel="noopener" href="' + echappe(new URL(d.lien, r.base).href) + '">ouvrir ↗</a>' +
+          (d.lignes.length > 1 ? '<button type="button" class="btn-mini" data-books-doc="' + ip + ':' + id + '">' + mot + ' : enregistrer les ' + d.lignes.length + ' valeurs</button>' : '') +
+          '</h3><table class="books"><thead><tr><th style="width:26%">Endroit</th><th>Donnée</th>' +
+          '<th class="num" style="width:14%">Dans le document</th><th class="num" style="width:14%">À jour</th><th style="width:22%"></th></tr></thead><tbody>';
+        d.lignes.forEach(function (l, il) {
+          h += '<tr><td>' + echappe(l.ou) + '</td><td>' + echappe(l.donnee) + '</td><td class="num">' +
+            echappe(l.texteDocument) + '</td><td class="num maj">' + echappe(l.texteAJour) + '</td>' +
+            '<td class="act"><button type="button" class="btn-mini" data-books-ligne="' + ip + ':' + id + ':' + il + '">' + mot + '</button></td></tr>';
+        });
+        h += '</tbody></table></div>';
+        d.ip = ip;
+      });
+      r.docs = docs;
+    });
+    $('#liste-books').innerHTML = h;
+    Array.prototype.forEach.call(document.querySelectorAll('[data-books-ligne]'), function (b) {
+      b.addEventListener('click', function () {
+        var k = b.dataset.booksLigne.split(':').map(Number);
+        var r = BOOKS[k[0]];
+        armerOuEnregistrer(b, r, [r.docs[k[1]].lignes[k[2]]]);
+      });
+    });
+    Array.prototype.forEach.call(document.querySelectorAll('[data-books-doc]'), function (b) {
+      b.addEventListener('click', function () {
+        var k = b.dataset.booksDoc.split(':').map(Number);
+        var r = BOOKS[k[0]];
+        armerOuEnregistrer(b, r, r.docs[k[1]].lignes);
+      });
+    });
+  }
+
+  /* Premier clic : demande de confirmation sur le bouton lui-même ; second clic : enregistrement. */
+  function armerOuEnregistrer(b, r, lignes) {
+    if (BOOKS_ARME !== b) {
+      if (BOOKS_ARME) BOOKS_ARME.textContent = BOOKS_ARME.dataset.texte;
+      b.dataset.texte = b.textContent;
+      b.textContent = 'Confirmer : le document porte ' + (lignes.length > 1 ? 'les valeurs à jour' : lignes[0].texteAJour) + ' ?';
+      BOOKS_ARME = b;
+      return;
+    }
+    BOOKS_ARME = null;
+    b.disabled = true; b.textContent = 'Enregistrement…';
+    lignes.reduce(function (pr, l) {
+      return pr.then(function () {
+        return appeler('public', 'books_valeur_enregistrer', {
+          p_cle: l.cle, p_valeur: l.valeurAJour, p_module: r.module,
+          p_document: l.document, p_donnee: l.ou + ' — ' + l.donnee
+        });
+      });
+    }, Promise.resolve()).then(function () {
+      alerte('#msg-books', lignes.length > 1 ? lignes.length + ' valeurs enregistrées.' : 'Valeur enregistrée.', 'ok');
+      return calculerBooks(true);
+    }).catch(function (e) {
+      b.disabled = false; b.textContent = b.dataset.texte;
+      var m = String(e.message || e);
+      if (/books_valeur|does not exist|Could not find/.test(m))
+        m = 'La table des valeurs des books n’existe pas encore : exécutez d’abord le script SQL du 06/12/2026.';
+      alerte('#msg-books', m);
     });
   }
 
