@@ -2344,6 +2344,11 @@ textarea:focus{border-color:var(--prune); outline:none; box-shadow:0 0 0 3px var
                : estLettre(e, q) ? saisieLettre(q)
                : roles ? saisieDialogue(e, q, roles)
                        : '<textarea name="' + echappe(q.ref) + '" placeholder="' + amorce(e, q) + '"></textarea>';
+            var mn = e.regle && e.regle.minimums && e.regle.minimums[q.ref];
+            if (mn) h += '<p class="muted" style="font-size:.82rem;margin:.35rem 0 0">Minimum : ' +
+                         (mn.mots ? mn.mots + ' mots' : mn.caracteres + ' caractères, espaces compris') +
+                         (pl ? ' · toutes les zones sont à remplir' : '') + '.</p>';
+            else if (pl) h += '<p class="muted" style="font-size:.82rem;margin:.35rem 0 0">Toutes les zones sont à remplir.</p>';
             if (fm) h += saisieFormules(q, fm);
           } else if (q.type === 'numerique') {
             h += '<input type="text" inputmode="decimal" name="' + echappe(q.ref) +
@@ -2419,6 +2424,36 @@ textarea:focus{border-color:var(--prune); outline:none; box-shadow:0 0 0 3px var
                            document.querySelector('.lettre[data-ref="' + manquantes[0].ref + '"]') ||
                            document.querySelector('[name="' + manquantes[0].ref + '"]');
             if (premiere && premiere.scrollIntoView) premiere.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            b.disabled = false; b.textContent = 'Envoyer mes réponses';
+            return;
+          }
+
+          /* Rédactions (06/12/2026) : toutes les zones d'un plan guidé doivent être
+             remplies, et regle.minimums[ref] = {mots: n} ou {caracteres: n} fixe la
+             longueur minimale d'une réponse (caractères comptés espaces compris). */
+          var insuffisante = null, rgl = (e && e.regle) || {};
+          qs.some(function (q) {
+            if (q.type !== 'ouverte') return false;
+            var n = qs.indexOf(q) + 1, box = p.querySelector('div.plan[data-ref="' + q.ref + '"]');
+            if (box) {
+              var vide = Array.prototype.filter.call(box.querySelectorAll('textarea.pl-saisie'), function (t) { return !t.value.trim(); })[0];
+              if (vide) { insuffisante = { msg: 'Question ' + n + ' : complétez la zone « ' + vide.getAttribute('data-lib') + ' ».', el: vide }; return true; }
+            }
+            var mini = rgl.minimums && rgl.minimums[q.ref], t = String((reponses[q.ref] || {}).texte || '');
+            if (mini) {
+              var sans = t.replace(/\[(à droite|centré)\] /g, '');
+              var nm = (sans.match(/[^\s]+/g) || []).filter(function (x) { return /[0-9A-Za-zÀ-ÿ]/.test(x); }).length;
+              var nc = sans.replace(/[\s(\[\-–—:,;.]*\d{1,4}\s*(caract[eè]res?|car\.?|signes?)[^\n]*$/i, '').replace(/\s+/g, ' ').trim().length;
+              if (mini.mots && nm < mini.mots) insuffisante = { msg: 'Question ' + n + ' : votre réponse compte ' + nm + ' mot' + (nm > 1 ? 's' : '') + ' ; il en faut au moins ' + mini.mots + '.' };
+              else if (mini.caracteres && nc < mini.caracteres) insuffisante = { msg: 'Question ' + n + ' : votre SMS compte ' + nc + ' caractères ; il en faut au moins ' + mini.caracteres + ', espaces compris.' };
+              if (insuffisante) { insuffisante.el = box || p.querySelector('.lettre[data-ref="' + q.ref + '"]') || p.querySelector('[name="' + q.ref + '"]'); return true; }
+            }
+            return false;
+          });
+          if (insuffisante) {
+            alerte(p, insuffisante.msg);
+            if (insuffisante.el && insuffisante.el.scrollIntoView) insuffisante.el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            if (insuffisante.el && insuffisante.el.focus && insuffisante.el.tagName === 'TEXTAREA') insuffisante.el.focus();
             b.disabled = false; b.textContent = 'Envoyer mes réponses';
             return;
           }
