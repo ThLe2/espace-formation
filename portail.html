@@ -291,6 +291,39 @@ textarea:focus{border-color:var(--prune); outline:none; box-shadow:0 0 0 3px var
     .lt-bloc[data-pos="droite"] textarea.lt-saisie { margin-left: 48%; width: 52%; }
     .lt-bloc[data-pos="centre"] textarea.lt-saisie { text-align: center; }
     @media (max-width: 640px) { .lt-bloc[data-pos="droite"] textarea.lt-saisie { margin-left: 25%; width: 75%; } }
+    /* BO 2 (06/12/2026) : documents reçus dans les consignes (e-mail, lettre, encadré) */
+    .riche .mail { background:#fff; border:1px solid #D9CCD5; border-radius:10px; overflow:hidden; margin:.6rem 0 .9rem; box-shadow:0 2px 6px rgba(94,19,73,.06); }
+    .riche .mail-tete { background:#F4E6EE; padding:.55rem .9rem; font-size:.86rem; line-height:1.55; border-bottom:1px solid #D9CCD5; }
+    .riche .mail-tete span { color:#8A7A85; display:inline-block; min-width:4.2rem; }
+    .riche .mail-corps { padding:.75rem .9rem; font-size:.92rem; line-height:1.5; }
+    .riche .mail-corps p, .riche .lettre-doc p { margin:0 0 .55rem; }
+    .riche .lettre-doc { background:#fff; border:1px solid #D9CCD5; border-radius:4px; padding:1rem 1.2rem; margin:.6rem 0 .9rem;
+                         font-family: Georgia, 'Times New Roman', serif; font-size:.9rem; line-height:1.45; }
+    .riche .lettre-doc .droite { margin-left:50%; }
+    .riche .encadre { background:#FBF7E8; border:1px solid #E5D49A; border-left:6px solid #B7791F; border-radius:6px; padding:.6rem .9rem; margin:.6rem 0; font-size:.9rem; }
+    .riche .encadre ul { margin:.3rem 0 0 1.1rem; }
+    .riche .situation { font-size:.92rem; line-height:1.5; margin:.3rem 0 .6rem; }
+    .riche table.tab-doc { border-collapse:collapse; font-size:.86rem; margin:.5rem 0; }
+    .riche table.tab-doc th, .riche table.tab-doc td { border:1px solid #D9CCD5; padding:.35rem .6rem; text-align:left; vertical-align:top; }
+    .riche table.tab-doc th { background:#F4E6EE; }
+    /* Rédaction guidée : une zone par étape (e-mail) ou par rubrique (fiche) */
+    .plan { border:1px solid #D9CCD5; border-radius:10px; background:#fff; overflow:hidden; }
+    .plan .pl-tete { background:#5E1349; color:#fff; font-size:.8rem; letter-spacing:.06em; text-transform:uppercase; padding:.45rem .8rem; }
+    .plan .pl-bloc { padding:.45rem .8rem .55rem; border-top:1px solid #EFE6EC; }
+    .plan .pl-bloc:first-of-type { border-top:0; }
+    .plan .pl-lib { display:block; font-size:.74rem; font-weight:700; color:#8C1E70; letter-spacing:.04em; text-transform:uppercase; margin-bottom:.2rem; }
+    .plan textarea.pl-saisie { display:block; width:100%; box-sizing:border-box; min-height:2.3rem; height:2.3rem; resize:none; overflow:hidden;
+                               border:1px dashed #E0D3DC; border-radius:6px; padding:.4rem .55rem; font:inherit; font-size:.92rem; line-height:1.45; background:#FCFAFB; }
+    .plan textarea.pl-saisie:focus { border-style:solid; background:#fff; }
+    .plan.fiche .pl-bloc { display:grid; grid-template-columns: 11rem 1fr; gap:.6rem; align-items:start; }
+    .plan.fiche .pl-lib { margin-top:.5rem; }
+    @media (max-width: 640px) { .plan.fiche .pl-bloc { grid-template-columns: 1fr; } }
+    .formules { margin-top:.55rem; border:1px solid #E5D49A; background:#FFFCF1; border-radius:8px; padding:.45rem .7rem; }
+    .formules summary { cursor:pointer; font-size:.84rem; font-weight:700; color:#7A5410; }
+    .formules .fm-cat { font-size:.74rem; text-transform:uppercase; letter-spacing:.05em; color:#8A7A85; margin:.5rem 0 .2rem; }
+    .formules button.fm { font:inherit; font-size:.82rem; border:1px solid #E5D49A; background:#fff; border-radius:14px; padding:.18rem .6rem; margin:0 .3rem .3rem 0; cursor:pointer; text-align:left; }
+    .formules button.fm:hover { background:#F7EBC8; }
+    .formules .fm-aide { font-size:.76rem; color:#8A7A85; margin:.35rem 0 0; }
     .lettre-vue { font-family: Georgia, 'Times New Roman', serif; font-size: .92rem; line-height: 1.45; background: #fff;
                   border: 1px solid var(--trame, #E8DCE5); padding: .8rem 1rem; white-space: normal; }
     .lettre-vue .l { white-space: pre-wrap; min-height: 1.3em; }
@@ -735,6 +768,90 @@ textarea:focus{border-color:var(--prune); outline:none; box-shadow:0 0 0 3px var
            '(adresse, coordonnées) · les boutons ← ↔ → placent le bloc à gauche, au centre ou dans la moitié droite de la page · ' +
            'un bloc vide ajoute un espace.</p>' +
            '<textarea name="' + echappe(q.ref) + '" class="dlg-valeur lt-valeur" hidden></textarea>';
+  }
+  /* Rédaction guidée (06/12/2026) : regle.plans[ref] = {mode: 'courriel' | 'fiche', titre, blocs: [[libellé, amorce], …]}.
+     Une zone par étape de l'écrit ; la réponse reste un texte unique, déposé dans la
+     zone cachée qui porte le nom de la question (correction et export inchangés).
+     Mode courriel : un bloc par paragraphe, séparés par une ligne vide ; le bloc
+     « Objet » s'écrit « Objet : … ». Mode fiche : une ligne « Rubrique : … » par bloc. */
+  function planDe(e, q) {
+    var r = (e && e.regle) || {};
+    return (r.plans && r.plans[q.ref]) || null;
+  }
+  function saisiePlan(q, pl) {
+    var mode = pl.mode === 'fiche' ? 'fiche' : 'courriel';
+    var h = '<div class="plan ' + mode + '" data-ref="' + echappe(q.ref) + '" data-mode="' + mode + '">' +
+            '<div class="pl-tete">' + echappe(pl.titre || (mode === 'fiche' ? 'Vos notes' : 'Nouveau message')) + '</div>';
+    (pl.blocs || []).forEach(function (b, i) {
+      h += '<div class="pl-bloc"><label class="pl-lib" for="pl-' + echappe(q.ref) + '-' + i + '">' + echappe(b[0]) + '</label>' +
+           '<textarea class="pl-saisie" id="pl-' + echappe(q.ref) + '-' + i + '" data-lib="' + echappe(b[0]) + '" rows="1" style="height:' + (((b[1] || '').split('\n').length * 1.45) + 0.9) + 'em" placeholder="' +
+           echappe(b[1] || '').replace(/\n/g, '&#10;') + '"></textarea></div>';
+    });
+    return h + '</div><textarea name="' + echappe(q.ref) + '" class="dlg-valeur pl-valeur" hidden></textarea>';
+  }
+  function brancherPlans(p) {
+    var correcteur = ((etat.courante && etat.courante.regle) || {}).correcteur;
+    Array.prototype.forEach.call(p.querySelectorAll('div.plan[data-ref]'), function (box) {
+      var valeur = p.querySelector('textarea.pl-valeur[name="' + box.getAttribute('data-ref') + '"]');
+      var fiche = box.getAttribute('data-mode') === 'fiche';
+      function synchro() {
+        var parts = [];
+        Array.prototype.forEach.call(box.querySelectorAll('textarea.pl-saisie'), function (t) {
+          var v = t.value.replace(/\s+$/, ''), lib = t.getAttribute('data-lib');
+          if (!v.trim()) return;
+          if (fiche) parts.push(lib + ' : ' + v.replace(/\n+/g, ' ; '));
+          else parts.push(/^objet$/i.test(lib) ? 'Objet : ' + v.replace(/\n+/g, ' ') : v);
+        });
+        valeur.value = parts.join(fiche ? '\n' : '\n\n');
+        majCompteur(valeur);
+      }
+      Array.prototype.forEach.call(box.querySelectorAll('textarea.pl-saisie'), function (t) {
+        if (correcteur === false) t.setAttribute('spellcheck', 'false');
+        t.addEventListener('input', function () { t.style.height = 'auto'; t.style.height = (t.scrollHeight + 2) + 'px'; synchro(); });
+      });
+      synchro();
+    });
+  }
+  /* Banque de formules : regle.formules[ref] (ou regle.formules['*'] pour toutes les
+     rédactions de l'étape) = [[catégorie, [formules]], …]. Un clic insère la formule
+     dans la dernière zone de la question où se trouvait le curseur. Ce n'est pas un
+     collage : la saisie reste autorisée. */
+  function formulesDe(e, q) {
+    var r = (e && e.regle) || {};
+    return (r.formules && (r.formules[q.ref] || r.formules['*'])) || null;
+  }
+  function saisieFormules(q, F) {
+    var h = '<details class="formules" data-ref="' + echappe(q.ref) + '"><summary>Banque de formules : cliquez pour insérer</summary>';
+    F.forEach(function (c) {
+      h += '<p class="fm-cat">' + echappe(c[0]) + '</p>' + c[1].map(function (f) {
+        return '<button type="button" class="fm">' + echappe(f) + '</button>';
+      }).join('');
+    });
+    return h + '<p class="fm-aide">Le « … » de la formule est sélectionné : tapez directement l’information du dossier.</p></details>';
+  }
+  function brancherFormules(p) {
+    Array.prototype.forEach.call(p.querySelectorAll('details.formules'), function (d) {
+      var zoneQ = d.closest('.question') || p, derniere = null;
+      zoneQ.addEventListener('focusin', function (ev) {
+        if (ev.target.tagName === 'TEXTAREA' && !ev.target.hidden) derniere = ev.target;
+      });
+      Array.prototype.forEach.call(d.querySelectorAll('button.fm'), function (b) {
+        b.addEventListener('mousedown', function (ev) { ev.preventDefault(); });
+        b.addEventListener('click', function () {
+          var t = derniere || zoneQ.querySelector('textarea.pl-saisie, textarea.lt-saisie, textarea:not([hidden])');
+          if (!t) return;
+          var txt = b.textContent, a = t.selectionStart || 0, z = t.selectionEnd || 0;
+          var avant = t.value.slice(0, a);
+          if (avant && !/[\s(«]$/.test(avant)) txt = ' ' + txt;
+          t.setRangeText(txt, a, z, 'end');
+          t.focus();
+          /* Le premier « … » de la formule est sélectionné : la frappe le remplace. */
+          var k = t.value.indexOf('…', a);
+          if (k >= 0 && k < a + txt.length) t.setSelectionRange(k, k + 1);
+          t.dispatchEvent(new Event('input', { bubbles: true }));
+        });
+      });
+    });
   }
   function lettreHtml(t) {
     /* Vue mise en page d'une réponse en lettre ; null si le texte n'en est pas une. */
@@ -2222,9 +2339,12 @@ textarea:focus{border-color:var(--prune); outline:none; box-shadow:0 0 0 3px var
             h += saisieComposee(q);
           } else if (q.type === 'ouverte') {
             var roles = rolesDialogue(e, q);
-            h += estLettre(e, q) ? saisieLettre(q)
+            var pl = planDe(e, q), fm = formulesDe(e, q);
+            h += pl ? saisiePlan(q, pl)
+               : estLettre(e, q) ? saisieLettre(q)
                : roles ? saisieDialogue(e, q, roles)
                        : '<textarea name="' + echappe(q.ref) + '" placeholder="' + amorce(e, q) + '"></textarea>';
+            if (fm) h += saisieFormules(q, fm);
           } else if (q.type === 'numerique') {
             h += '<input type="text" inputmode="decimal" name="' + echappe(q.ref) +
                  '" placeholder="Montant, sans le symbole €" style="max-width:16rem">';
@@ -2248,6 +2368,8 @@ textarea:focus{border-color:var(--prune); outline:none; box-shadow:0 0 0 3px var
         initCompteurs(p);
         brancherDialogues(p);
         brancherLettres(p);
+        brancherPlans(p);
+        brancherFormules(p);
         brancherOrdre(p);
         brancherAppariement(p);
         brancherTri(p);
@@ -2937,7 +3059,7 @@ textarea:focus{border-color:var(--prune); outline:none; box-shadow:0 0 0 3px var
        regle.hauteur_zone (en rem) agrandit la zone de saisie. */
     var r = (etat.courante && etat.courante.regle) || {};
     Array.prototype.forEach.call(p.querySelectorAll('textarea, input[type="text"]'), function (t) {
-      if (t.classList.contains('dlg-saisie') || t.classList.contains('lt-saisie')) return;
+      if (t.classList.contains('dlg-saisie') || t.classList.contains('lt-saisie') || t.classList.contains('pl-saisie')) return;
       if (r.correcteur === false) {
         t.setAttribute('spellcheck', 'false');
         t.setAttribute('autocorrect', 'off');
@@ -2965,6 +3087,9 @@ textarea:focus{border-color:var(--prune); outline:none; box-shadow:0 0 0 3px var
       if (z.classList.contains('lt-saisie')) {
         var lb = z.closest('.lettre'), lv = lb && lb.parentNode.querySelector('textarea.lt-valeur[name="' + lb.getAttribute('data-ref') + '"]');
         if (lv) majCompteur(lv, true);
+      } else if (z.classList.contains('pl-saisie')) {
+        var pb = z.closest('.plan'), pv = pb && pb.parentNode.querySelector('textarea.pl-valeur[name="' + pb.getAttribute('data-ref') + '"]');
+        if (pv) majCompteur(pv, true);
       } else if (z.classList.contains('dlg-saisie')) {
         var box = z.closest('.dialogue'), v = box && box.parentNode.querySelector('textarea.dlg-valeur[name="' + box.getAttribute('data-ref') + '"]');
         if (v) majCompteur(v, true);
