@@ -1,0 +1,243 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Le détecteur de fautes — Écrits professionnels 2 (prototype)</title>
+<style>
+:root{--prune:#8C1E70;--prune-fonce:#5E1349;--prune-clair:#F4E6EE;--accent:#C77BAA;--gris:#3C3C3C;--gris-moyen:#8A7A85;--filet:#E8DCE5;--creme:#FAF6F8;--ok:#2F7A4F;--ko:#B23B3B;--amb:#B5852A;--fs:17px}
+*{box-sizing:border-box}
+body{margin:0;background:var(--creme);color:var(--gris);font-family:"Nunito","Segoe UI",Helvetica,Arial,sans-serif;font-size:16px;line-height:1.6}
+header.bandeau{background:var(--prune-fonce);color:#fff;padding:16px 0;border-bottom:4px solid var(--accent)}
+.wrap{max-width:1180px;margin:0 auto;padding:0 18px}
+.chapitre{font-size:12.5px;letter-spacing:.14em;text-transform:uppercase;color:#EAD3E3}.chapitre span{color:var(--accent);margin:0 6px}
+h1{font-family:Georgia,serif;font-size:26px;margin:6px 0 2px}.sous{color:#EAD3E3;font-size:14.5px;margin:0}
+.proto{display:inline-block;background:var(--amb);color:#fff;font-size:11px;font-weight:800;letter-spacing:.08em;padding:2px 8px;border-radius:10px;margin-left:8px;vertical-align:middle}
+.grille{display:grid;grid-template-columns:1fr 230px;gap:22px;margin:22px auto 30px}
+@media(max-width:860px){.grille{grid-template-columns:1fr}}
+.dossier{background:#FCF8F0;border:1px solid #EADBB8;border-left:5px solid var(--amb);border-radius:0 8px 8px 0;padding:12px 16px;margin-bottom:14px;font-size:14.5px}
+.dossier .t{font-size:11.5px;letter-spacing:.11em;text-transform:uppercase;font-weight:800;color:#8A6418;display:block;margin-bottom:4px}
+.dossier dl{display:grid;grid-template-columns:max-content 1fr;gap:2px 12px;margin:0}.dossier dt{font-weight:700}.dossier dd{margin:0}
+.mail{background:#fff;border:1px solid var(--filet);border-radius:10px;box-shadow:0 1px 3px rgba(94,19,73,.06);position:relative}
+.mail .ent{border-bottom:1px solid var(--filet);padding:10px 18px 10px 44px;font-size:14px;color:var(--gris-moyen)}
+.texte{padding:16px 22px 18px 44px;font-size:var(--fs);line-height:1.9;user-select:none;-webkit-user-select:none}
+.texte p{margin:0 0 12px;position:relative}
+.w{cursor:pointer;border-radius:3px;padding:0 1px;transition:background .12s}
+.w:hover{background:var(--prune-clair)}
+.w.fa{text-decoration:underline dotted var(--gris-moyen);text-underline-offset:4px;color:var(--gris-moyen)}
+.w.trouve{background:#E3F1E8;color:var(--ok);font-weight:700}
+.w.trouve.ko{background:#FBEFD9;color:#8A6418}
+.w.trouve::after,.w.manque::after{content:attr(data-corr);font-size:.72em;vertical-align:super;margin-left:3px;color:var(--ok);font-weight:800;text-decoration:none;display:inline-block}
+.w.trouve.ko::after{color:#8A6418}.w.manque::after{color:var(--ko)}
+.w.manque{background:#FBE3E3;color:var(--ko);font-weight:700;text-decoration:line-through}
+.w.sel{outline:2px solid var(--prune)}
+.ind{position:absolute;left:-32px;top:2px;width:22px;height:22px;border-radius:50%;background:var(--amb);color:#fff;font-size:12px;font-weight:800;display:flex;align-items:center;justify-content:center}
+.ind.zero{background:#CFC6CC}
+aside{display:flex;flex-direction:column;gap:12px}
+.panneau{background:#fff;border:1px solid var(--filet);border-radius:10px;padding:14px;text-align:center}
+.rond{width:96px;height:96px;border-radius:50%;margin:2px auto 8px;display:flex;flex-direction:column;align-items:center;justify-content:center;border:6px solid var(--prune-clair);position:relative}
+.rond b{font-size:30px;color:var(--prune-fonce);line-height:1}.rond small{font-size:12px;color:var(--gris-moyen)}
+.stat{display:flex;justify-content:space-between;font-size:13.5px;padding:3px 2px;border-bottom:1px dashed var(--filet)}.stat:last-child{border:0}
+.btn{display:block;width:100%;border:0;border-radius:8px;padding:9px 10px;font:inherit;font-size:14.5px;font-weight:700;cursor:pointer;background:var(--prune-clair);color:var(--prune-fonce)}
+.btn:hover{background:#ECD4E3}.btn.p{background:var(--prune);color:#fff}.btn.p:hover{background:var(--prune-fonce)}
+.btn:disabled{opacity:.45;cursor:default}
+.taille{display:flex;gap:6px}.taille .btn{padding:6px}
+.pop{position:absolute;z-index:20;width:330px;background:#fff;border:1px solid var(--filet);border-top:5px solid var(--prune);border-radius:8px;box-shadow:0 8px 24px rgba(60,20,50,.18);padding:12px 14px;font-size:14.5px;line-height:1.5}
+.pop .h{font-weight:800;color:var(--prune-fonce);margin-bottom:4px}.pop .cat{display:inline-block;font-size:11px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;background:var(--prune-clair);color:var(--prune-fonce);border-radius:9px;padding:1px 8px;margin-left:6px}
+.pop input{width:100%;font:inherit;padding:7px 9px;border:1px solid var(--filet);border-radius:6px;margin:6px 0}
+.pop .row{display:flex;gap:8px}.pop .row .btn{padding:6px}
+.pop.ok{border-top-color:var(--ok)}.pop.ko{border-top-color:var(--amb)}.pop.fa{border-top-color:var(--gris-moyen)}
+.pop .x{position:absolute;right:8px;top:4px;cursor:pointer;color:var(--gris-moyen);font-size:18px}
+.voile{position:fixed;inset:0;background:rgba(40,15,35,.45);display:flex;align-items:center;justify-content:center;z-index:50}
+.modal{background:#fff;border-radius:12px;max-width:560px;width:92%;padding:22px 24px;border-top:6px solid var(--prune);max-height:90vh;overflow:auto}
+.modal h2{font-family:Georgia,serif;color:var(--prune-fonce);margin:0 0 10px;font-size:21px}
+.modal .ex{background:var(--prune-clair);border-radius:8px;padding:8px 12px;margin:10px 0;font-style:italic}
+.modal .ex u{background:#FBE3E3;text-decoration:none;color:var(--ko);font-weight:700;padding:0 2px}
+.modal ol{padding-left:20px}.modal li{margin:4px 0}
+.bilan{background:#fff;border:1px solid var(--filet);border-radius:10px;padding:16px 20px;margin-top:16px}
+.bilan h2{font-family:Georgia,serif;color:var(--prune-fonce);font-size:20px;margin:0 0 8px}
+.bilan .note{font-size:34px;font-weight:800;color:var(--prune-fonce)}
+.bilan table{width:100%;border-collapse:collapse;font-size:14px;margin-top:10px}.bilan td,.bilan th{border:1px solid var(--filet);padding:6px 9px;text-align:left}.bilan th{background:var(--prune-clair)}
+.okc{color:var(--ok);font-weight:700}.koc{color:var(--ko);font-weight:700}.amc{color:#8A6418;font-weight:700}
+.retour{background:#fff;border:1px solid var(--filet);border-left:6px solid var(--filet);border-radius:0 10px 10px 0;padding:12px 16px;margin-top:12px;font-size:15px;min-height:60px}
+.retour.ok{border-left-color:var(--ok)}.retour.ko{border-left-color:var(--amb)}.retour.fa{border-left-color:var(--gris-moyen)}.retour.manque{border-left-color:var(--ko)}
+.retour .vide{color:var(--gris-moyen);font-style:italic}.retour .cat{display:inline-block;font-size:11px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;background:var(--prune-clair);color:var(--prune-fonce);border-radius:9px;padding:1px 8px;margin-left:6px}.retour .h{font-weight:800;margin-bottom:3px}
+footer{text-align:center;color:var(--gris-moyen);font-size:12.5px;border-top:1px solid var(--filet);padding:14px 0 30px;margin-top:10px}
+</style>
+</head>
+<body oncopy="return false" oncut="return false" onpaste="return false" oncontextmenu="return false">
+<header class="bandeau"><div class="wrap">
+ <div class="chapitre">Écrits professionnels 2 <span>/</span> Module 4</div>
+ <h1>Le détecteur de fautes <span class="proto">PROTOTYPE</span></h1>
+ <p class="sous">Un mail de réponse à réclamation — repérez les fautes en cliquant dans le texte, puis corrigez-les</p>
+</div></header>
+
+<div class="wrap grille">
+ <main>
+  <div class="dossier"><span class="t">Le dossier — à comparer au mail</span><dl id="dossier"></dl></div>
+  <div class="mail">
+   <div class="ent"><b>Objet :</b> Votre commande — article manquant</div>
+   <div class="texte" id="texte"></div>
+  </div>
+  <div class="retour" id="retour"><span class="vide">Cliquez sur un mot qui vous paraît fautif. L'explication s'affichera ici.</span></div>
+  <div id="bilan"></div>
+ </main>
+ <aside>
+  <div class="panneau">
+   <div class="rond"><b id="nbT">0</b><small>sur <span id="nbTot"></span></small></div>
+   <div class="stat"><span>Objectif</span><b id="obj"></b></div>
+   <div class="stat"><span>Fausses alertes</span><b id="nbFA">0</b></div>
+   <div class="stat"><span>Indices</span><b id="nbInd">non</b></div>
+   <div class="stat"><span>Temps</span><b id="chrono">0:00</b></div>
+  </div>
+  <button class="btn" id="bMandat">📋 Mandat</button>
+  <button class="btn" id="bTheorie">📘 Théorie</button>
+  <button class="btn" id="bIndices">💡 Indices (−2 points)</button>
+  <div class="taille"><button class="btn" id="aMoins" title="Réduire le texte">A−</button><button class="btn" id="aPlus" title="Agrandir le texte">A+</button></div>
+  <button class="btn p" id="bFin">Terminer et voir mon bilan</button>
+ </aside>
+</div>
+<footer>TMK Performances - N° Siret : 49841924100027 - Code NAF : 8559A</footer>
+
+<script>
+const DATA = {"paras": [[{"t": "Bonjour"}, {"s": " "}, {"t": "Madame"}, {"s": " "}, {"t": "Carvalo", "f": 1}, {"p": ","}], [{"t": "Nous"}, {"s": " "}, {"t": "avons"}, {"s": " "}, {"t": "bien"}, {"s": " "}, {"t": "reçue", "f": 2}, {"s": " "}, {"t": "votre"}, {"s": " "}, {"t": "message"}, {"s": " "}, {"t": "concernant"}, {"s": " "}, {"t": "votre"}, {"s": " "}, {"t": "commande"}, {"s": " "}, {"t": "n°"}, {"s": " "}, {"t": "48231", "f": 3}, {"s": " "}, {"t": "du"}, {"s": " "}, {"t": "3"}, {"s": " "}, {"t": "novembre"}, {"p": "."}], [{"t": "Le"}, {"s": " "}, {"t": "colis"}, {"s": " "}, {"t": "livré"}, {"s": " "}, {"t": "le"}, {"s": " "}, {"t": "6"}, {"s": " "}, {"t": "novembre"}, {"s": " "}, {"t": "ne"}, {"s": " "}, {"t": "contenait"}, {"s": " "}, {"t": "pas"}, {"s": " "}, {"t": "la"}, {"s": " "}, {"t": "lampe"}, {"s": " "}, {"t": "de"}, {"s": " "}, {"t": "bureau"}, {"s": " "}, {"t": "que"}, {"s": " "}, {"t": "vous"}, {"s": " "}, {"t": "aviez"}, {"s": " "}, {"t": "commandé", "f": 4}, {"p": "."}, {"s": " "}, {"t": "Les"}, {"s": " "}, {"t": "vérifications"}, {"s": " "}, {"t": "effectué", "f": 5}, {"s": " "}, {"t": "par"}, {"s": " "}, {"t": "notre"}, {"s": " "}, {"t": "entrepôt"}, {"s": " "}, {"t": "confirment"}, {"s": " "}, {"t": "cet"}, {"s": " "}, {"t": "oubli"}, {"p": ","}, {"s": " "}, {"t": "et"}, {"s": " "}, {"t": "nous"}, {"s": " "}, {"t": "vous"}, {"s": " "}, {"t": "prions"}, {"s": " "}, {"t": "de"}, {"s": " "}, {"t": "nous"}, {"s": " "}, {"t": "en"}, {"s": " "}, {"t": "excuser"}, {"p": "."}], [{"t": "La"}, {"s": " "}, {"t": "lampe"}, {"p": ","}, {"s": " "}, {"t": "d'une"}, {"s": " "}, {"t": "valeur"}, {"s": " "}, {"t": "de"}, {"s": " "}, {"t": "39,90 €", "f": 6}, {"p": ","}, {"s": " "}, {"t": "vous"}, {"s": " "}, {"t": "sera"}, {"s": " "}, {"t": "réexpédiée"}, {"s": " "}, {"t": "sans"}, {"s": " "}, {"t": "frais"}, {"s": " "}, {"t": "le"}, {"s": " "}, {"t": "12"}, {"s": " "}, {"t": "novembre"}, {"p": "."}, {"s": " "}, {"t": "Elle"}, {"s": " "}, {"t": "vous"}, {"s": " "}, {"t": "sera"}, {"s": " "}, {"t": "livrée"}, {"s": " "}, {"t": "à"}, {"s": " "}, {"t": "domicile"}, {"s": " "}, {"t": "ou"}, {"s": " "}, {"t": "a", "f": 7}, {"s": " "}, {"t": "votre"}, {"s": " "}, {"t": "point"}, {"s": " "}, {"t": "relais"}, {"p": ","}, {"s": " "}, {"t": "selon"}, {"s": " "}, {"t": "votre"}, {"s": " "}, {"t": "choix"}, {"p": "."}, {"s": " "}, {"t": "Vous"}, {"s": " "}, {"t": "pourrez"}, {"s": " "}, {"t": "suivre"}, {"s": " "}, {"t": "sont", "f": 8}, {"s": " "}, {"t": "acheminement"}, {"s": " "}, {"t": "depuis"}, {"s": " "}, {"t": "votre"}, {"s": " "}, {"t": "espace"}, {"s": " "}, {"t": "client"}, {"p": "."}], [{"t": "Je"}, {"s": " "}, {"t": "vous"}, {"s": " "}, {"t": "tiendrais", "f": 9}, {"s": " "}, {"t": "informée"}, {"s": " "}, {"t": "dès"}, {"s": " "}, {"t": "l'expédition"}, {"p": "."}, {"s": " "}, {"t": "D'ici"}, {"s": " "}, {"t": "là"}, {"p": ","}, {"s": " "}, {"t": "n'hésitez"}, {"s": " "}, {"t": "pas"}, {"s": " "}, {"t": "à"}, {"s": " "}, {"t": "nous"}, {"s": " "}, {"t": "contacté", "f": 10}, {"s": " "}, {"t": "pour"}, {"s": " "}, {"t": "toute"}, {"s": " "}, {"t": "question"}, {"p": "."}], [{"t": "Bien"}, {"s": " "}, {"t": "cordialement"}, {"p": ","}], [{"t": "Julie"}, {"s": " "}, {"t": "Perrin"}, {"s": " "}, {"p": "—"}, {"s": " "}, {"t": "Service"}, {"s": " "}, {"t": "client"}]], "fautes": {"1": {"cat": "Fond", "regle": "Nom du client", "why": "Le dossier indique <b>Carvalho</b>, avec un h. Écorcher le nom d'une cliente qui réclame, c'est lui montrer qu'on a lu son dossier trop vite.", "acc": ["Carvalho"]}, "2": {"cat": "Accord", "regle": "Participe passé avec avoir", "why": "Nous avons reçu <i>quoi ?</i> votre message, placé <b>après</b> le verbe : pas d'accord → <b>reçu</b>.", "acc": ["reçu", "recu"]}, "3": {"cat": "Fond", "regle": "Référence", "why": "Le dossier indique la commande n° <b>48213</b> : deux chiffres ont été inversés.", "acc": ["48213"]}, "4": {"cat": "Accord", "regle": "Participe passé avec avoir, COD placé avant", "why": "Vous aviez commandé <i>quoi ?</i> « que », qui reprend <b>la lampe</b>, placé avant : <b>commandée</b>.", "acc": ["commandée", "commandee"]}, "5": {"cat": "Accord", "regle": "Participe passé employé seul", "why": "Employé seul, il s'accorde comme un adjectif avec <b>les vérifications</b> : <b>effectuées</b>.", "acc": ["effectuées", "effectuees"]}, "6": {"cat": "Fond", "regle": "Montant", "why": "Le dossier indique <b>29,90 €</b>. Un montant faux entraîne une nouvelle réclamation.", "acc": ["29,90 €", "29,90", "29.90", "29,90€"]}, "7": {"cat": "Petit mot", "regle": "a / à", "why": "Remplacez par « avait » : « livrée avait votre point relais » ne veut rien dire. C'est la préposition <b>à</b>.", "acc": ["à"]}, "8": {"cat": "Petit mot", "regle": "son / sont", "why": "Remplacez par « étaient » : impossible. C'est le déterminant <b>son</b> (son acheminement).", "acc": ["son"]}, "9": {"cat": "Verbe", "regle": "Futur d'engagement", "why": "La conseillère s'engage. Test du « nous » : nous tiendr<b>ons</b> → futur → je vous <b>tiendrai</b>, sans s.", "acc": ["tiendrai"]}, "10": {"cat": "Verbe", "regle": "-é / -er", "why": "Remplacez par « prendre » : « n'hésitez pas à nous prendre ». C'est un infinitif : <b>contacter</b>.", "acc": ["contacter"]}}, "justes": {"livré": "Employé seul, accordé avec « le colis » (masculin singulier).", "réexpédiée": "« sera réexpédiée » : auxiliaire être, accord avec « la lampe ».", "livrée": "« sera livrée » : auxiliaire être, accord avec « elle » (la lampe).", "informée": "« tiendrai informée » : accordé avec « vous », la cliente (féminin).", "excuser": "Après « de nous en », un infinitif : remplacez par « prendre ».", "pourrez": "Futur : une possibilité offerte à la cliente, certaine.", "concernant": "Participe présent invariable : « qui concerne ».", "confirment": "Présent, accordé avec « les vérifications » (pluriel).", "contenait": "Imparfait, accordé avec « le colis ».", "aviez": "Plus-que-parfait (aviez commandé) : juste.", "là": "« D'ici là » : adverbe de lieu, avec accent.", "dès": "« dès » (à partir de) prend un accent grave.", "frais": "« sans frais » : toujours au pluriel.", "prions": "Présent de prier, 1re personne du pluriel.", "ou": "« à domicile ou à votre point relais » : on peut dire « ou bien », pas d'accent.", "votre": "Déterminant : « votre » s'écrit sans accent devant un nom.", "Elle": "Pronom sujet qui reprend « la lampe ».", "a": ""}, "dossier": [["Cliente", "Mme Sofia Carvalho"], ["Commande", "n° 48213 du 3 novembre"], ["Article manquant", "lampe de bureau, 29,90 €"], ["Réexpédition", "sans frais, le 12 novembre — à domicile ou en point relais"]], "objectif": 8, "total": 10};
+const $ = s => document.querySelector(s);
+const norm = s => (s||'').toLowerCase().replace(/[’']/g,"'").replace(/\s+/g,' ').replace(/[.;!?]+$/,'').trim();
+let etat;
+function init(){
+  etat = {trouve:{}, fa:{}, indices:false, fini:false, t0:null, timer:null};
+  $('#nbTot').textContent = DATA.total; $('#obj').textContent = DATA.objectif + ' / ' + DATA.total;
+  $('#dossier').innerHTML = DATA.dossier.map(([k,v])=>`<dt>${k}</dt><dd>${v}</dd>`).join('');
+  const T = $('#texte'); T.innerHTML = ''; let id = 0;
+  DATA.paras.forEach((toks,pi)=>{
+    const p = document.createElement('p'); p.dataset.p = pi;
+    toks.forEach(t=>{
+      if(t.s!==undefined){ p.appendChild(document.createTextNode(t.s)); return; }
+      if(t.p!==undefined){ p.appendChild(document.createTextNode(t.p)); return; }
+      const sp = document.createElement('span'); sp.className='w'; sp.textContent=t.t; sp.dataset.id = id++;
+      if(t.f) sp.dataset.f = t.f;
+      sp.addEventListener('click', e=>{ e.stopPropagation(); clic(sp); });
+      p.appendChild(sp);
+    });
+    T.appendChild(p);
+  });
+  $('#bilan').innerHTML=''; fermerPop(); retour('', '<span class="vide">Cliquez sur un mot qui vous paraît fautif. L\'explication s\'affichera ici.</span>'); maj();
+  ['#bIndices','#bFin'].forEach(s=>$(s).disabled=false);
+  clearInterval(etat.timer); $('#chrono').textContent='0:00';
+  mandat(true);
+}
+function demarrer(){ if(etat.t0) return; etat.t0 = Date.now(); etat.timer = setInterval(()=>{ const s=Math.floor((Date.now()-etat.t0)/1000); $('#chrono').textContent = Math.floor(s/60)+':'+String(s%60).padStart(2,'0'); },1000); }
+function maj(){
+  $('#nbT').textContent = Object.keys(etat.trouve).length;
+  $('#nbFA').textContent = Object.keys(etat.fa).length;
+  $('#nbInd').textContent = etat.indices ? 'oui' : 'non';
+  document.querySelectorAll('.ind').forEach(e=>e.remove());
+  if(etat.indices) document.querySelectorAll('#texte p').forEach(p=>{
+    const reste = [...p.querySelectorAll('.w[data-f]')].filter(w=>!etat.trouve[w.dataset.f]).length;
+    const tot = p.querySelectorAll('.w[data-f]').length; if(!tot) return;
+    const b = document.createElement('span'); b.className='ind'+(reste?'':' zero'); b.textContent = reste; b.title = reste+' faute(s) restante(s) dans ce paragraphe'; p.prepend(b);
+  });
+}
+function fermerPop(){ document.querySelectorAll('.pop').forEach(e=>e.remove()); document.querySelectorAll('.w.sel').forEach(e=>e.classList.remove('sel')); }
+function pop(sp, cls, html){
+  fermerPop(); sp.classList.add('sel');
+  const d = document.createElement('div'); d.className='pop '+(cls||''); d.innerHTML = '<span class="x" title="Fermer">×</span>'+html;
+  const M = document.querySelector('.mail'); M.appendChild(d);
+  const r = sp.getBoundingClientRect(), m = M.getBoundingClientRect();
+  let left = r.left - m.left - 20; left = Math.max(8, Math.min(left, m.width - 340));
+  d.style.left = left+'px'; d.style.top = (r.bottom - m.top + 8)+'px';
+  d.querySelector('.x').onclick = fermerPop; d.addEventListener('click', e=>e.stopPropagation());
+  return d;
+}
+function retour(cls, html){ fermerPop(); const r=$('#retour'); r.className='retour '+(cls||''); r.innerHTML=html; }
+function explication(f, res){
+  const F = DATA.fautes[f], juste = F.acc[0];
+  const tete = res==='ok' ? `<div class="h okc">✔ Faute trouvée et bien corrigée</div>` : res==='manque' ? `<div class="h koc">Faute manquée — la bonne forme : <b>${juste}</b></div>` : `<div class="h amc">Faute trouvée — la bonne forme : <b>${juste}</b></div>`;
+  return `${tete}<div><b>${F.regle}</b><span class="cat">${F.cat}</span></div><div style="margin-top:4px">${F.why}</div>`;
+}
+function clic(sp){
+  if(etat.fini) { const f0 = sp.dataset.f; if(f0){ const T0 = etat.trouve[f0]; retour(T0 ? T0.res : 'manque', explication(f0, T0 ? T0.res : 'manque')); } return; }
+  demarrer();
+  const f = sp.dataset.f;
+  if(f){
+    const T = etat.trouve[f];
+    if(T){ retour(T.res, explication(f, T.res)); return; }
+    const d = pop(sp, '', `<div class="h">Vous signalez une faute <span class="cat">${DATA.fautes[f].cat}</span></div>
+      <div>Écrivez la forme correcte de « <b>${sp.textContent}</b> » :</div>
+      <input id="corr" autocomplete="off" spellcheck="false" placeholder="Votre correction">
+      <div class="row"><button class="btn p" id="okc">Valider</button><button class="btn" id="annul">Annuler</button></div>`);
+    const inp = d.querySelector('#corr'); inp.focus();
+    inp.addEventListener('paste', e=>e.preventDefault());
+    const valider = ()=>{
+      const v = norm(inp.value); if(!v){ inp.focus(); return; }
+      const res = DATA.fautes[f].acc.some(a=>norm(a)===v) ? 'ok' : 'ko';
+      etat.trouve[f] = {res, saisie: inp.value};
+      sp.classList.add('trouve'); if(res==='ko') sp.classList.add('ko');
+      sp.title = 'Corrigé : ' + DATA.fautes[f].acc[0]; sp.dataset.corr = DATA.fautes[f].acc[0];
+      maj(); retour(res, explication(f,res));
+    };
+    d.querySelector('#okc').onclick = valider; inp.addEventListener('keydown', e=>{ if(e.key==='Enter') valider(); });
+    d.querySelector('#annul').onclick = fermerPop;
+    return;
+  }
+  // mot juste : fausse alerte
+  const mot = sp.textContent, id = sp.dataset.id;
+  if(!etat.fa[id]){ etat.fa[id] = mot; sp.classList.add('fa'); maj(); }
+  const note = DATA.justes[mot] || DATA.justes[mot.toLowerCase()] || '';
+  retour('fa', `<div class="h">« ${mot} » : pas de faute ici</div>${note?`<div>${note}</div>`:''}<div style="margin-top:6px;color:var(--gris-moyen);font-size:13px">Fausse alerte : −1 point. Relisez avec la méthode avant de cliquer.</div>`);
+}
+function mandat(debut){
+  const v = document.createElement('div'); v.className='voile';
+  v.innerHTML = `<div class="modal"><h2>📋 Votre mandat</h2>
+   <p><b>Ce mail contient ${DATA.total} fautes</b> : sur le <b>fond</b> (à vérifier contre le dossier), les <b>accords</b> du participe passé, les <b>petits mots</b> et les <b>fins de verbes</b>.</p>
+   <p><b>Votre mandat :</b> trouvez au moins <b>${DATA.objectif} des ${DATA.total} fautes</b> en cliquant sur le mot fautif, puis écrivez sa forme correcte.</p>
+   <div class="ex">Exemple de faute : « Votre colis <u>à</u> été livré » → « a » (votre colis <i>avait</i> été livré).</div>
+   <p style="font-size:14px;color:var(--gris-moyen)">Chaque clic sur un mot juste est une <b>fausse alerte</b> (−1 point). Les indices montrent combien de fautes restent dans chaque paragraphe (−2 points). Quand vous terminez, vos réponses sont figées.</p>
+   <button class="btn p" id="go">${debut?'Commencer':'Reprendre'}</button></div>`;
+  document.body.appendChild(v); v.querySelector('#go').onclick = ()=>{ v.remove(); if(debut) demarrer(); };
+}
+function theorie(){
+  const v = document.createElement('div'); v.className='voile';
+  v.innerHTML = `<div class="modal"><h2>📘 Relire en trois passes</h2>
+   <ol><li><b>Le fond</b> — nom du client, numéros, montants, dates, pièces jointes : tout se vérifie <b>contre le dossier</b>.</li>
+   <li><b>Les accords</b> — pour chaque participe passé : être → accord avec le sujet ; avoir → accord avec le COD seulement s'il est placé avant ; employé seul → comme un adjectif.</li>
+   <li><b>Les petits mots et les fins de verbes</b> — a / à (avait), et / est (était), ou / où, son / sont (étaient), ces / ses ; -é / -er (pris / prendre) ; -rai / -rais (test du « nous »).</li></ol>
+   <p style="font-size:14px">Une passe = une seule chose cherchée. C'est ce qui rend les fautes visibles.</p>
+   <button class="btn p" id="go">Revenir au texte</button></div>`;
+  document.body.appendChild(v); v.querySelector('#go').onclick = ()=>v.remove();
+}
+function terminer(){
+  if(etat.fini) return; etat.fini = true; clearInterval(etat.timer); fermerPop();
+  const ok = Object.values(etat.trouve).filter(t=>t.res==='ok').length;
+  const ko = Object.values(etat.trouve).filter(t=>t.res==='ko').length;
+  const fa = Object.keys(etat.fa).length, ind = etat.indices ? 2 : 0;
+  const brut = 2*ok + ko - fa - ind; const note = Math.max(0, Math.min(20, brut));
+  const trouvees = ok + ko;
+  document.querySelectorAll('.w[data-f]').forEach(w=>{ if(!etat.trouve[w.dataset.f]){ w.classList.add('manque'); w.dataset.corr = DATA.fautes[w.dataset.f].acc[0]; w.title='Faute manquée : '+DATA.fautes[w.dataset.f].acc[0]; } });
+  const lignes = Object.keys(DATA.fautes).map(f=>{
+    const F = DATA.fautes[f], T = etat.trouve[f], w = document.querySelector(`.w[data-f="${f}"]`).textContent;
+    const st = !T ? '<span class="koc">manquée</span>' : T.res==='ok' ? '<span class="okc">trouvée et corrigée</span>' : `<span class="amc">trouvée, mal corrigée (« ${T.saisie} »)</span>`;
+    return `<tr><td>${w} → <b>${F.acc[0]}</b></td><td>${F.regle}</td><td>${st}</td></tr>`; }).join('');
+  const atteint = trouvees >= DATA.objectif;
+  $('#bilan').innerHTML = `<div class="bilan"><h2>Votre bilan</h2>
+   <div class="note">${note} / 20</div>
+   <p>${atteint ? '<span class="okc">Objectif atteint</span>' : '<span class="koc">Objectif non atteint</span>'} : ${trouvees} faute(s) trouvée(s) sur ${DATA.total} (objectif ${DATA.objectif}) · ${ok} bien corrigée(s) · ${fa} fausse(s) alerte(s) · indices : ${etat.indices?'oui':'non'} · temps : ${$('#chrono').textContent}</p>
+   <p style="font-size:13px;color:var(--gris-moyen)">Calcul : 2 points par faute trouvée et bien corrigée, 1 point si la correction est fausse, −1 par fausse alerte, −2 si les indices ont été utilisés.</p>
+   <table><tr><th>Faute</th><th>Règle</th><th>Résultat</th></tr>${lignes}</table>
+   <p style="font-size:13.5px;margin-top:10px">Cliquez sur une faute dans le texte pour relire son explication.</p>
+   <button class="btn p" id="rejouer" style="max-width:260px;margin-top:8px">↻ Recommencer l'exercice</button></div>`;
+  $('#rejouer').onclick = init;
+  ['#bIndices','#bFin'].forEach(s=>$(s).disabled=true);
+  $('#bilan').scrollIntoView({behavior:'smooth'});
+}
+$('#bMandat').onclick = ()=>mandat(false);
+$('#bTheorie').onclick = theorie;
+$('#bIndices').onclick = ()=>{ if(etat.fini) return; etat.indices = true; maj(); };
+$('#bFin').onclick = terminer;
+$('#aPlus').onclick = ()=>{ const v = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--fs')); document.documentElement.style.setProperty('--fs', Math.min(24, v+1.5)+'px'); };
+$('#aMoins').onclick = ()=>{ const v = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--fs')); document.documentElement.style.setProperty('--fs', Math.max(14, v-1.5)+'px'); };
+document.addEventListener('click', fermerPop);
+init();
+</script>
+</body>
+</html>
