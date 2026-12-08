@@ -61,6 +61,13 @@ button{font:inherit}
 .btn:active:not(:disabled){transform:translateY(1px)}
 .btn:disabled{background:var(--trame); border-color:var(--trame); color:var(--gris-moyen); cursor:not-allowed}
 .btn-clair{background:transparent; color:var(--prune)}
+/* Confirmation avant une remise définitive (08/12/2026) */
+.confirmation{border:0; border-radius:12px; padding:1.5rem; width:min(30rem,calc(100vw - 2rem));
+  color:var(--gris); background:var(--blanc); box-shadow:0 12px 40px rgba(94,19,73,.3)}
+.confirmation::backdrop{background:rgba(40,20,35,.55)}
+.confirmation h2{margin:0 0 .6rem; font-size:1.2rem; color:var(--prune-fonce)}
+.confirmation p{margin:0 0 1.2rem}
+.confirmation .actions{display:flex; flex-wrap:wrap; gap:.7rem; margin:0}
 .btn-clair:hover:not(:disabled){background:var(--prune-clair); border-color:var(--prune)}
 video::cue{background:rgba(31,42,55,.85);color:#fff;font-size:1.05em;line-height:1.35}
 #st-bascule[hidden],#st-transcription[hidden]{display:none}
@@ -2317,6 +2324,7 @@ textarea:focus{border-color:var(--prune); outline:none; box-shadow:0 0 0 3px var
         return;
       }
 
+      confirmerEnvoi(function () {
       b.disabled = true; b.textContent = 'Envoi…';
       evalu().rpc('soumettre', {
         p_session_id: etat.seance.id, p_etape_ref: e.ref, p_reponses: reponses
@@ -2329,6 +2337,7 @@ textarea:focus{border-color:var(--prune); outline:none; box-shadow:0 0 0 3px var
         afficherResultat(p, tete, premiereLigne(rr.data), [], e);
         rafraichirSeance(false);
       });
+      }, function () {});
     });
   }
   /* Ouverture d'une évaluation : le serveur note l'heure à laquelle elle
@@ -2540,6 +2549,9 @@ textarea:focus{border-color:var(--prune); outline:none; box-shadow:0 0 0 3px var
             return;
           }
 
+          b.textContent = 'Envoyer mes réponses';
+          confirmerEnvoi(function () {
+          b.textContent = 'Envoi…';
           evalu().rpc('soumettre', {
             p_session_id: etat.seance.id, p_etape_ref: e.ref,
             p_reponses: reponses
@@ -2553,6 +2565,7 @@ textarea:focus{border-color:var(--prune); outline:none; box-shadow:0 0 0 3px var
             afficherBadges(p, e, premiereLigne(rr.data));
             rafraichirSeance(false);
           });
+          }, function () { b.disabled = false; b.textContent = 'Envoyer mes réponses'; });
         });
       });
   }
@@ -3124,6 +3137,35 @@ textarea:focus{border-color:var(--prune); outline:none; box-shadow:0 0 0 3px var
     setTimeout(function () { URL.revokeObjectURL(a.href); a.parentNode.removeChild(a); }, 1000);
   }
 
+  /* --- Confirmation avant remise (08/12/2026) ---
+     Une seule tentative est possible : un clic ou une touche malheureuse ne
+     doit pas suffire à remettre la copie. « Continuer ma copie » a le focus :
+     Entrée, Espace ou Échap ramènent à la copie, jamais à l'envoi. */
+  function confirmerEnvoi(envoyer, annuler) {
+    var d = document.createElement('dialog');
+    if (!d.showModal) {
+      if (window.confirm('Envoyer définitivement votre copie ? Vous n\'avez qu\'une seule tentative.')) envoyer(); else annuler();
+      return;
+    }
+    d.className = 'confirmation';
+    d.setAttribute('aria-labelledby', 'conf-titre');
+    d.setAttribute('aria-describedby', 'conf-texte');
+    d.innerHTML = '<h2 id="conf-titre">Envoyer définitivement votre copie ?</h2>' +
+      '<p id="conf-texte">Vous n\'avez qu\'une seule tentative. Après l\'envoi, vous ne pourrez plus modifier vos réponses.</p>' +
+      '<div class="actions"><button type="button" class="btn" data-conf="non" autofocus>Continuer ma copie</button>' +
+      '<button type="button" class="btn btn-clair" data-conf="oui">Envoyer définitivement</button></div>';
+    document.body.appendChild(d);
+    var ok = false;
+    d.querySelector('[data-conf="non"]').addEventListener('click', function () { d.close(); });
+    d.querySelector('[data-conf="oui"]').addEventListener('click', function () { ok = true; d.close(); });
+    d.addEventListener('close', function () {
+      d.parentNode.removeChild(d);
+      if (ok) envoyer(); else annuler();
+    });
+    d.showModal();
+    d.querySelector('[data-conf="non"]').focus();
+  }
+
   /* --- Cas pratique --- */
   function panneauCas(p, tete, e) {
     if (estValidee(e.id)) {
@@ -3143,6 +3185,7 @@ textarea:focus{border-color:var(--prune); outline:none; box-shadow:0 0 0 3px var
     $('#envoyer-cas').addEventListener('click', function () {
       var b = $('#envoyer-cas'), txt = $('#cas').value.trim();
       if (!txt) { alerte(p, 'Votre réponse est vide.'); return; }
+      confirmerEnvoi(function () {
       b.disabled = true; b.textContent = 'Envoi…';
       evalu().rpc('soumettre', {
         p_session_id: etat.seance.id, p_etape_ref: e.ref,
@@ -3151,6 +3194,7 @@ textarea:focus{border-color:var(--prune); outline:none; box-shadow:0 0 0 3px var
         if (r.error) { alerte(p, r.error.message); b.disabled = false; b.textContent = 'Envoyer mon travail'; return; }
         rafraichirSeance(false).then(function () { enchainer(e); });
       });
+      }, function () {});
     });
   }
 
