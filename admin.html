@@ -124,6 +124,7 @@ tr.sorti td{color:var(--gris-moyen)}
 .lettre-vue{font-family:Georgia,'Times New Roman',serif;font-size:.9rem;line-height:1.45;background:#fff;border:1px solid var(--trame);padding:.7rem .9rem;white-space:normal;min-width:22rem}
 .lettre-vue .l{white-space:pre-wrap;min-height:1.3em}.lettre-vue .l.droite{margin-left:50%}.lettre-vue .l.centre{text-align:center}
 .matrice{overflow-x:auto}
+.table-bilan td{vertical-align:top}.table-bilan textarea{font-family:inherit;white-space:pre-wrap;line-height:1.4}.table-bilan th{font-size:.74rem;max-width:11rem;white-space:normal}
 .el-ok{color:var(--vert);font-size:.84rem;margin:.2rem 0}
 .el-ko{color:var(--rouge);font-size:.84rem;margin:.2rem 0}
 .metriques{display:grid;grid-template-columns:repeat(auto-fit,minmax(9rem,1fr));gap:.6rem;margin:.6rem 0}
@@ -492,6 +493,7 @@ table.books td.act{text-align:right}
           pondérée au barème : survolez-la pour voir le détail des points.</p>
         <div class="matrice" id="detail-matrice"></div>
         <div class="actions">
+          <button class="btn" id="btn-bilan-da">Bilan de fin de DA</button>
           <button class="btn btn-secondaire" id="btn-export-matrice">Exporter en CSV</button>
           <select id="pdf-stagiaire" title="Stagiaire(s) à éditer dans le PDF" style="width:auto"><option value="">Tous les stagiaires</option></select>
           <button class="btn btn-secondaire" id="btn-export-pdf">Exporter en PDF</button>
@@ -992,6 +994,7 @@ table.books td.act{text-align:right}
     });
     $('#btn-export-matrice').addEventListener('click', exporterMatrice);
     $('#btn-export-pdf').addEventListener('click', exporterPdf);
+    $('#btn-bilan-da').addEventListener('click', function () { ouvrirBilanGroupe(); $('#carte-synthese').scrollIntoView({ behavior: 'smooth' }); });
     $('#btn-fermer-synthese').addEventListener('click', function () { $('#carte-synthese').hidden = true; });
     $('#btn-fermer-matrice').addEventListener('click', function () {
       $('#carte-matrice').hidden = true;
@@ -3356,6 +3359,7 @@ table.books td.act{text-align:right}
       return lireCopies(lignes.map(function (l) { return l.tentative_id; })).then(function (r) {
         $('#detail-synthese').innerHTML = dessinerFiche(lignes, r);
         brancherSynthese();
+        bilanFiche(stagId, s.nom + ' ' + s.prenom);
       }).catch(function (e) { $('#detail-synthese').innerHTML = '<div class="message err">' + echappe(e.message) + '</div>'; });
     }
     charger();
@@ -3424,6 +3428,166 @@ table.books td.act{text-align:right}
     }
     h += '<h3>Questions à reprendre</h3>' + (blocs.length ? blocs.join('') : '<p class="muted">Aucune : tout est réussi.</p>');
     return h;
+  }
+
+  /* ------------------------------------------------------------------ *
+   * Bilan de fin de DA (09/12/2026), tous DA
+   * /8 distanciel = part des étapes du parcours validées (et réussite aux
+   *   exercices notés s'il y en a : moitié-moitié), moins jusqu'à 50 % si des
+   *   copies ont été bouclées en moins de 30 % du temps médian du groupe.
+   * /12 acquisitions = 60 % évaluation finale + 40 % moyenne des QCM ;
+   *   sans évaluation finale, les QCM seuls.
+   * Notes, commentaire et axes sont proposés puis validés par le formateur
+   * (eval.enregistrer_bilan) ; les indicateurs viennent de eval.bilan_da.
+   * ------------------------------------------------------------------ */
+  var BILAN = null;
+  function quart(x) { return Math.round(x * 4) / 4; }
+  function duree(s) {
+    if (!s) return '—';
+    var h = Math.floor(s / 3600), m = Math.round((s % 3600) / 60);
+    if (m === 60) { h++; m = 0; }
+    return h ? h + ' h ' + (m < 10 ? '0' : '') + m : m + ' min';
+  }
+  function propositionBilan(b, medTemps) {
+    var part = b.parcours_total ? b.parcours_valides / b.parcours_total : (b.nb_etapes ? b.nb_remises / b.nb_etapes : 0);
+    var exo = b.exo_pct == null ? null : Number(b.exo_pct) / 100;
+    var base = exo == null ? part : (part + exo) / 2;
+    var r = b.copies_notees ? b.copies_rapides / b.copies_notees : 0;
+    var n8 = quart(8 * base * (1 - 0.5 * r));
+    var ev = b.eval_pct == null ? null : Number(b.eval_pct) / 100, qc = b.qcm_pct == null ? null : Number(b.qcm_pct) / 100;
+    var acq = ev != null && qc != null ? 0.6 * ev + 0.4 * qc : ev != null ? ev : qc;
+    var n12 = acq == null ? null : quart(12 * acq);
+    var c = [];
+    c.push(part >= 1 ? 'Parcours achevé (' + b.parcours_valides + ' étapes sur ' + b.parcours_total + ').'
+      : 'Parcours incomplet : ' + b.parcours_valides + ' étapes validées sur ' + b.parcours_total + '.');
+    if (b.temps_s) {
+      var ecart = medTemps ? (b.temps_s - medTemps) / medTemps : 0;
+      c.push('Temps de travail estimé : ' + duree(b.temps_s) +
+        (medTemps ? (Math.abs(ecart) < 0.2 ? ', dans la moyenne du groupe.' : ecart < 0 ? ', nettement inférieur à celui du groupe (' + duree(medTemps) + ' en médiane).'
+          : ', supérieur à celui du groupe (' + duree(medTemps) + ' en médiane).') : '.'));
+    }
+    var res = [];
+    if (exo != null) res.push('exercices réussis à ' + Math.round(exo * 100) + ' %');
+    if (qc != null) res.push('QCM à ' + Math.round(qc * 100) + ' %');
+    if (ev != null) res.push('évaluation finale à ' + Math.round(ev * 100) + ' %');
+    else res.push('évaluation finale non remise');
+    c.push(res.join(', ').replace(/^./, function (x) { return x.toUpperCase(); }) + '.');
+    if (b.copies_rapides) c.push('Rythme : ' + b.copies_rapides + ' copie' + (b.copies_rapides > 1 ? 's' : '') +
+      ' bouclée' + (b.copies_rapides > 1 ? 's' : '') + ' en moins de 30 % du temps médian du groupe (' +
+      (b.rapides || []).map(function (x) { return x.etape + ' : ' + String(x.min).replace('.', ',') + ' min contre ' + String(x.mediane).replace('.', ',') + ' min'; }).join(' ; ') + ').');
+    else c.push('Rythme régulier : aucune copie bouclée anormalement vite.');
+    var ia = [];
+    if (b.ia_temoin) ia.push(b.ia_temoin + ' copie' + (b.ia_temoin > 1 ? 's' : '') + ' contenant le mot témoin des assistants IA');
+    if (b.collages) ia.push(b.collages + ' collage' + (b.collages > 1 ? 's' : '') + ' de texte');
+    if (b.hors_page_s >= 600) ia.push(Math.round(b.hors_page_s / 60) + ' min hors de la page pendant les évaluations');
+    c.push(ia.length ? 'Usage d\'outils extérieurs à vérifier : ' + ia.join(', ') + '.' : 'Aucun indice d\'usage d\'IA relevé.');
+    var ax = [];
+    (b.themes || []).slice(0, 3).forEach(function (t) { ax.push('Revoir « ' + t.theme + ' » (' + t.n + ' erreurs)'); });
+    var reste = b.parcours_total - b.parcours_valides;
+    if (part < 1) ax.push(reste > 1 ? 'Terminer les ' + reste + ' étapes non validées du parcours' : 'Terminer l\'étape non validée du parcours');
+    if (b.copies_rapides) ax.push('Prendre le temps de lire chaque question avant de répondre');
+    if (ev != null && ev < 0.75) ax.push('Relire les fiches mémo avant l\'évaluation finale');
+    if (!ax.length) ax.push('Consolider par la pratique : aucun point faible récurrent');
+    return { n8: n8, n12: n12, commentaire: c.join(' '), axes: ax.join(' ; ') };
+  }
+  function chargerBilan() {
+    var m = MATRICE[0];
+    return appeler('eval', 'bilan_da', { p_groupe: m.groupe_id, p_da: m.da_id }).then(function (rows) {
+      var temps = (rows || []).map(function (b) { return b.temps_s || 0; }).filter(Boolean).sort(function (a, c) { return a - c; });
+      var med = temps.length ? temps[Math.floor(temps.length / 2)] : null;
+      BILAN = { groupe: m.groupe_id, da: m.da_id, med: med, parStag: {} };
+      (rows || []).forEach(function (b) { b.prop = propositionBilan(b, med); BILAN.parStag[b.stagiaire_id] = b; });
+      return BILAN;
+    });
+  }
+  function ligneBilan(b, nom) {
+    var s = b.saisie || {}, p = b.prop, id = echappe(b.stagiaire_id);
+    var n8 = s.note_distanciel != null ? Number(s.note_distanciel) : p.n8;
+    var n12 = s.note_acquisitions != null ? Number(s.note_acquisitions) : p.n12;
+    var tot = n8 != null && n12 != null ? n8 + n12 : null;
+    return '<tr data-bilan="' + id + '"><td><strong>' + echappe(nom) + '</strong>' +
+      (s.maj_le ? '<br><span class="etat ok" style="font-size:.7rem">validé le ' + echappe(String(s.maj_le).slice(0, 10).split('-').reverse().join('/')) + '</span>'
+                : '<br><span class="etat neutre" style="font-size:.7rem">proposition</span>') + '</td>' +
+      '<td><input type="number" min="0" max="8" step="0.25" data-b8 value="' + (n8 == null ? '' : n8) + '" style="width:4.5rem"></td>' +
+      '<td><input type="number" min="0" max="12" step="0.25" data-b12 value="' + (n12 == null ? '' : n12) + '" style="width:4.5rem"></td>' +
+      '<td class="note" data-btot><strong>' + (tot == null ? '—' : nombre(tot)) + '</strong></td>' +
+      '<td><textarea data-bcom rows="5" style="width:100%;min-width:16rem;font-size:.82rem">' + echappe(s.commentaire || p.commentaire) + '</textarea></td>' +
+      '<td><textarea data-baxes rows="5" style="width:100%;min-width:12rem;font-size:.82rem">' + echappe(s.axes || p.axes) + '</textarea></td>' +
+      '<td><button class="btn-mini" data-benr>' + (s.maj_le ? 'Mettre à jour' : 'Valider') + '</button></td></tr>';
+  }
+  var ENTETE_BILAN = '<table class="table-bilan"><tr><th>Stagiaire</th><th>Appréciation du travail réalisé en distanciel — jeux, exercices et implication /8</th>' +
+    '<th>Évaluation de fin de journée — mesure des acquisitions techniques /12</th><th>Note générale /20</th>' +
+    '<th>Commentaire global</th><th>Axes d\'amélioration</th><th></th></tr>';
+  function brancherBilan(zone, apres) {
+    function total(tr) {
+      var a = parseFloat(String(tr.querySelector('[data-b8]').value).replace(',', '.')), c = parseFloat(String(tr.querySelector('[data-b12]').value).replace(',', '.'));
+      tr.querySelector('[data-btot]').innerHTML = '<strong>' + (isNaN(a) || isNaN(c) ? '—' : nombre(a + c)) + '</strong>';
+    }
+    function enregistrer(tr) {
+      var b = tr.querySelector('[data-benr]');
+      var v8 = String(tr.querySelector('[data-b8]').value).replace(',', '.'), v12 = String(tr.querySelector('[data-b12]').value).replace(',', '.');
+      b.disabled = true; b.textContent = 'Enregistrement…';
+      return appeler('eval', 'enregistrer_bilan', { p_stagiaire: tr.dataset.bilan, p_groupe: BILAN.groupe, p_da: BILAN.da,
+        p_note8: v8 === '' ? null : Number(v8), p_note12: v12 === '' ? null : Number(v12),
+        p_commentaire: tr.querySelector('[data-bcom]').value, p_axes: tr.querySelector('[data-baxes]').value })
+        .then(function () { b.disabled = false; b.textContent = 'Mettre à jour';
+          var et = tr.querySelector('.etat'); if (et) { et.className = 'etat ok'; et.textContent = 'validé à l\'instant'; } })
+        .catch(function (e) { b.disabled = false; b.textContent = 'Valider'; throw e; });
+    }
+    Array.prototype.forEach.call(zone.querySelectorAll('tr[data-bilan]'), function (tr) {
+      tr.querySelector('[data-b8]').addEventListener('input', function () { total(tr); });
+      tr.querySelector('[data-b12]').addEventListener('input', function () { total(tr); });
+      tr.querySelector('[data-benr]').addEventListener('click', function (ev) {
+        ev.preventDefault(); enregistrer(tr).then(function () { if (apres) apres('Bilan enregistré.', 'ok'); }, function (e) { if (apres) apres(e.message); });
+      });
+    });
+    var tout = zone.querySelector('[data-btout]');
+    if (tout) tout.addEventListener('click', function (ev) {
+      ev.preventDefault(); tout.disabled = true;
+      var trs = Array.prototype.slice.call(zone.querySelectorAll('tr[data-bilan]'));
+      trs.reduce(function (pr, tr) { return pr.then(function () { return enregistrer(tr); }); }, Promise.resolve())
+        .then(function () { tout.disabled = false; if (apres) apres(trs.length + ' bilans enregistrés.', 'ok'); },
+              function (e) { tout.disabled = false; if (apres) apres(e.message); });
+    });
+    var csv = zone.querySelector('[data-bcsv]');
+    if (csv) csv.addEventListener('click', function (ev) {
+      ev.preventDefault();
+      var l = [['Nom', 'Prénom', 'Distanciel /8', 'Acquisitions /12', 'Note générale /20', 'Commentaire global', 'Axes d\'amélioration']];
+      Array.prototype.forEach.call(zone.querySelectorAll('tr[data-bilan]'), function (tr) {
+        var s = MATRICE.filter(function (x) { return x.stagiaire_id === tr.dataset.bilan; })[0] || {};
+        var a = tr.querySelector('[data-b8]').value, c = tr.querySelector('[data-b12]').value;
+        l.push([s.nom, s.prenom, a, c, a !== '' && c !== '' ? String(Number(a) + Number(c)) : '', tr.querySelector('[data-bcom]').value, tr.querySelector('[data-baxes]').value]);
+      });
+      var txt = '﻿' + l.map(function (r) { return r.map(function (x) { return '"' + String(x == null ? '' : x).replace(/\./g, ',').replace(/"/g, '""') + '"'; }).join(';'); }).join('\r\n');
+      var a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([txt], { type: 'text/csv' }));
+      a.download = 'bilan_' + (MATRICE_META.code || 'groupe') + '.csv'; a.click();
+    });
+  }
+  function ouvrirBilanGroupe() {
+    $('#carte-synthese').hidden = false; $('#msg-synthese').innerHTML = '';
+    $('#titre-synthese').textContent = 'Bilan de fin de DA — ' + MATRICE_META.groupe + ' — ' + MATRICE_META.da;
+    $('#detail-synthese').innerHTML = '<p class="muted">Calcul des propositions…</p>';
+    SYNTH = { recharger: ouvrirBilanGroupe };
+    return chargerBilan().then(function () {
+      var lignes = pivoter().lignes.filter(function (l) { return BILAN.parStag[l.id]; });
+      $('#detail-synthese').innerHTML =
+        '<p class="muted" style="font-size:.82rem">Propositions calculées à partir du LMS : /8 = étapes du parcours validées (et exercices notés), ' +
+        'moins une pénalité pour les copies bouclées trop vite ; /12 = 60 % évaluation finale + 40 % moyenne des QCM. ' +
+        'Ajustez puis validez : seul ce qui est validé est enregistré.</p>' +
+        '<div class="matrice">' + ENTETE_BILAN + lignes.map(function (l) { return ligneBilan(BILAN.parStag[l.id], l.nom + ' ' + l.prenom); }).join('') + '</table></div>' +
+        '<div class="actions"><button class="btn" data-btout>Tout valider</button><button class="btn btn-secondaire" data-bcsv>Exporter en CSV</button></div>';
+      brancherBilan($('#detail-synthese'), function (t, g) { alerte('#msg-synthese', t, g); });
+    }).catch(function (e) { $('#detail-synthese').innerHTML = '<div class="message err">' + echappe(e.message) + '</div>'; });
+  }
+  /* Bloc bilan ajouté en fin de fiche stagiaire. */
+  function bilanFiche(stagId, nom) {
+    return chargerBilan().then(function () {
+      var b = BILAN.parStag[stagId]; if (!b) return;
+      var div = document.createElement('div');
+      div.innerHTML = '<h3>Bilan de fin de DA</h3><div class="matrice">' + ENTETE_BILAN + ligneBilan(b, nom) + '</table></div>';
+      $('#detail-synthese').appendChild(div);
+      brancherBilan(div, function (t, g) { alerte('#msg-synthese', t, g); });
+    }).catch(function (e) { alerte('#msg-synthese', e.message); });
   }
 
   /* ------------------------------------------------------------------ *
