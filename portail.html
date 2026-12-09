@@ -243,6 +243,12 @@ textarea{
 textarea:focus{border-color:var(--prune); outline:none; box-shadow:0 0 0 3px var(--prune-clair)}
 
 .resultat{border:1px solid var(--trame); border-top:3px solid var(--prune); padding:1.5rem; margin-top:1.5rem}
+.indicateur{display:inline-flex; align-items:center; gap:.6rem; margin:.4rem 0 .8rem; padding:.55rem 1.1rem; border-radius:999px; font-weight:700; font-size:1.15rem}
+.indicateur .ind-sym{font-size:1.9rem; line-height:1}
+.indicateur.n-acquis{background:#E9F5EE; color:#2F7A4F}
+.indicateur.n-consolider{background:#FDF2E1; color:#A0611A}
+.indicateur.n-revoir{background:#FBE9EB; color:#B23A48}
+.indicateur.f-mention{border-radius:6px; text-transform:none; letter-spacing:.02em}
 .score{font-size:2.4rem; font-weight:300; color:var(--prune-fonce); font-variant-numeric:tabular-nums; line-height:1}
 .corrige{list-style:none; padding:0; margin:1.25rem 0 0}
 .corrige li{padding:.6rem 0 .6rem .9rem; border-left:3px solid var(--trame); margin-bottom:.5rem; font-size:.9rem}
@@ -928,7 +934,9 @@ textarea:focus{border-color:var(--prune); outline:none; box-shadow:0 0 0 3px var
     if (!B || !B.length) return;
     var gardes = lireBadges(), gagnes = {};
     if (res) {
-      var pct = res.pourcentage != null ? +res.pourcentage : (+res.bareme > 0 ? 100 * res.score / res.bareme : 0);
+      /* La note n'arrive plus au navigateur : le niveau en tient lieu. */
+      var pct = res.pourcentage != null ? +res.pourcentage
+              : ({ acquis: 75, a_consolider: 50, a_revoir: 0 })[res.niveau] || 0;
       var minutes = (Date.now() - debutChrono(e)) / 60000, det = {};
       (res.detail || []).forEach(function (d) { det[d.question || d.ref] = d; });
       B.forEach(function (b) {
@@ -936,7 +944,7 @@ textarea:focus{border-color:var(--prune); outline:none; box-shadow:0 0 0 3px var
         if (si.score_min != null && !(pct >= si.score_min)) ok = false;
         if (si.temps_max != null && !(minutes <= si.temps_max)) ok = false;
         (si.questions || []).forEach(function (r) {
-          var d = det[r]; if (!d || !(d.juste === true || (+d.points > 0 && +d.points_obtenus >= +d.points))) ok = false;
+          var d = det[r]; if (!d || !(d.juste === true || d.etat === 'juste')) ok = false;
         });
         if (ok) gagnes[b.id] = b.nom;
       });
@@ -2461,16 +2469,14 @@ textarea:focus{border-color:var(--prune); outline:none; box-shadow:0 0 0 3px var
         .then(function (r) {
           if (r.error) { alerte(p, r.error.message); return; }
           var t = premiereLigne(r.data);
-          if (t.score == null) {
+          if (t.niveau == null && !(t.detail && t.detail.length)) {
             p.innerHTML = tete + '<p class="muted">Cette étape est validée.</p>' +
               '<div class="actions">' + boutonSuivant() + '</div>';
             brancherSuivant();
             return;
           }
           afficherResultat(p, tete, {
-            score: t.score, bareme: t.bareme, pourcentage: t.pourcentage,
-            seuil: e.seuil_pct, reussi: (e.seuil_pct == null ? null : t.pourcentage >= e.seuil_pct),
-            detail: t.detail, soumise_le: t.soumise_le
+            niveau: t.niveau, detail: t.detail, soumise_le: t.soumise_le
           }, [], e);
           afficherBadges(p, e, null);
         });
@@ -3022,6 +3028,31 @@ textarea:focus{border-color:var(--prune); outline:none; box-shadow:0 0 0 3px var
                     echappe(phrase) + '</p>' : '';
   }
 
+  /* Indicateur de niveau (09/12/2026) : la note n'est visible que du
+     formateur. Le stagiaire reçoit du serveur un niveau (acquis, à consolider,
+     à revoir), affiché sous une forme qui change d'un module à l'autre :
+     module 1 en feux, module 2 en smileys, module 3 en mentions, puis on
+     recommence. regle.indicateur (« feu », « smiley », « mention ») l'impose. */
+  var NIVEAUX = {
+    acquis:       { feu: '🟢', smiley: '😀', mention: 'Acquis',       classe: 'n-acquis' },
+    a_consolider: { feu: '🟠', smiley: '😐', mention: 'À consolider', classe: 'n-consolider' },
+    a_revoir:     { feu: '🔴', smiley: '😟', mention: 'À revoir',     classe: 'n-revoir' }
+  };
+  function formeIndicateur(e) {
+    var r = (e && e.regle) || {};
+    if (r.indicateur === 'feu' || r.indicateur === 'smiley' || r.indicateur === 'mention') return r.indicateur;
+    var m = /-m(\d+)-/.exec((e && e.ref) || '');
+    return ['feu', 'smiley', 'mention'][m ? (+m[1] - 1) % 3 : 0];
+  }
+  function indicateur(res, e) {
+    var n = NIVEAUX[res && res.niveau];
+    if (!n || (e && e.regle && e.regle.satisfaction)) return '';
+    var f = formeIndicateur(e);
+    return '<div class="indicateur ' + n.classe + ' f-' + f + '">' +
+      (f === 'mention' ? '' : '<span class="ind-sym" aria-hidden="true">' + n[f] + '</span>') +
+      '<span class="ind-txt">' + n.mention + '</span></div>';
+  }
+
   function afficherResultat(p, tete, res, qs, e) {
     /* Le stagiaire vient d'envoyer sa copie et attend son score : on
        l'y amene, plutot que de le laisser chercher l'ascenseur. */
@@ -3033,7 +3064,7 @@ textarea:focus{border-color:var(--prune); outline:none; box-shadow:0 0 0 3px var
     /* 07/12/2026 : évaluation entièrement corrigée par le formateur. Aucun
        point n'est encore attribué (barème nul) : ni pourcentage, ni verdict,
        ni corrigé — le stagiaire relit ses réponses et attend la correction. */
-    var enAttente = !!(e && e.evalue) && !(+res.bareme > 0) && (res.detail || []).some(function (d) {
+    var enAttente = !!(e && e.evalue) && res.niveau == null && (res.detail || []).some(function (d) {
       return d.juste == null && d.attendu && d.attendu.correction === 'formateur';
     });
     var h = tete + '<div class="resultat"><p class="eyebrow">Vos réponses ont été enregistrées</p>' +
@@ -3041,13 +3072,7 @@ textarea:focus{border-color:var(--prune); outline:none; box-shadow:0 0 0 3px var
               ? '<p><strong>Copie transmise, en attente de correction par votre formateur.</strong></p>' +
                 '<p class="muted">Elle n\'est pas encore notée. Vos réponses, telles qu\'elles ont été reçues, figurent ci-dessous.</p>'
               : '') +
-            (+res.bareme > 0
-              ? '<p class="score">' + res.score + ' <span style="font-size:1rem;color:var(--gris-moyen)">/ ' +
-                res.bareme + '</span></p>'
-              : '') +
-            (res.seuil != null && !enAttente
-              ? '<p class="muted">' + res.pourcentage + ' % — seuil de reussite : ' + res.seuil + ' %</p>'
-              : '') +
+            (enAttente ? '' : indicateur(res, e)) +
             (enAttente ? '' : verdict(res, e));
     if (res.detail && res.detail.length) {
       h += '<ul class="corrige">';
@@ -3063,8 +3088,7 @@ textarea:focus{border-color:var(--prune); outline:none; box-shadow:0 0 0 3px var
         if (dictee) {
           var nf = +d.fautes;
           h += '<li class="' + (nf === 0 ? 'juste' : 'faux') + '"><strong>' + forme(enonces[ref] || d.enonce || ref) + '</strong>' +
-               ' — ' + String(nf).replace('.', ',') + ' faute' + (nf > 1 ? 's' : '') +
-               ' · ' + String(d.points_obtenus).replace('.', ',') + ' / ' + d.points + ' points';
+               ' — ' + String(nf).replace('.', ',') + ' faute' + (nf > 1 ? 's' : '');
           if (d.erreurs && d.erreurs.length) {
             h += '<span class="texte-stagiaire"><em>Vos erreurs :</em>\n' + d.erreurs.map(function (x) {
               return x.donne == null ? '« ' + echappe(x.attendu) + ' » oublié'
@@ -3078,21 +3102,18 @@ textarea:focus{border-color:var(--prune); outline:none; box-shadow:0 0 0 3px var
         }
         /* Appariement, ordre, trous : points partiels possibles. */
         if (d.sur != null && d.elements) {
-          var po = +d.points_obtenus, pt = +d.points;
           var enonceAff = (enonces[ref] || d.enonce || ref).replace(/\{\{\s*(\d+)\s*\}\}/g, '…');
-          h += '<li class="' + (po >= pt ? 'juste' : (po > 0 ? 'partiel' : 'faux')) + '"><strong>' + forme(enonceAff) + '</strong> — ' +
-               d.justes + ' sur ' + d.sur + ' · ' + String(po).replace('.', ',') + ' / ' + String(pt).replace('.', ',') +
-               ' point' + (pt > 1 ? 's' : '') + corrigeCompose(d) +
+          h += '<li class="' + (d.etat || 'faux') + '"><strong>' + forme(enonceAff) + '</strong> — ' +
+               d.justes + ' sur ' + d.sur + corrigeCompose(d) +
                explication(d.explication, false) + ligneSource(d) + '</li>';
           return;
         }
         /* Rédaction corrigée par éléments attendus : le serveur dit ce qui a
            été trouvé et ce qui manque ; la réponse modèle suit. */
         if (d.attendu && d.attendu.correction === 'elements') {
-          var obt = +d.points_obtenus, sur = +d.points;
-          h += '<li class="' + (obt >= sur ? 'juste' : (obt > 0 ? 'partiel' : 'faux')) + '"><strong>' +
-               forme(enonces[ref] || d.enonce || ref) + '</strong> — ' +
-               String(obt).replace('.', ',') + ' / ' + String(sur).replace('.', ',') + ' point' + (sur > 1 ? 's' : '');
+          h += '<li class="' + (d.etat || 'faux') + '"><strong>' +
+               forme(enonces[ref] || d.enonce || ref) + '</strong>' +
+               (d.etat === 'juste' ? ' — réponse complète' : d.etat === 'partiel' ? ' — réponse partielle' : ' — réponse à revoir');
           if (texte) h += '<span class="texte-stagiaire"><em>Votre texte :</em>\n' + echappe(texte) + '</span>';
           h += '<ul class="elements">' +
                (d.trouves || []).map(function (x) { return '<li>✓ ' + echappe(x) + '</li>'; }).join('') +
@@ -3211,10 +3232,8 @@ textarea:focus{border-color:var(--prune); outline:none; box-shadow:0 0 0 3px var
       if (d.source) corps += '<p class="source">Source : ' + esc(d.source) + '</p>';
       corps += '</section>';
     });
-    var score = (+res.bareme > 0)
-      ? '<p class="score">' + nb(res.score) + ' / ' + nb(res.bareme) +
-        (res.pourcentage != null ? ' <span>(' + nb(res.pourcentage) + ' %)</span>' : '') + '</p>'
-      : '';
+    var niv = NIVEAUX[res.niveau];
+    var score = niv ? '<p class="score">' + (formeIndicateur(e) === 'mention' ? '' : niv[formeIndicateur(e)] + ' ') + niv.mention + '</p>' : '';
     var page = '<!DOCTYPE html><html lang="fr"><head><meta charset="utf-8">' +
       '<meta name="viewport" content="width=device-width, initial-scale=1">' +
       '<title>Corrigé — ' + esc(e.titre) + '</title><style>' +
