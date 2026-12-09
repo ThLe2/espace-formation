@@ -2302,6 +2302,7 @@ table.books td.act{text-align:right}
         aCorriger++;
         etatH = '<span class="etat neutre">à corriger</span>'; pointsH = '— / ' + nombre(pts);
       }
+      if (!auto && !corrigeable) pointsH += ' <button class="btn-mini" data-modifier="' + echappe(d.question) + '" title="Modifier la note de cette question">Modifier</button>';
       h += '<tr><td><strong>' + (i + 1) + '.</strong> ' + forme(d.enonce || d.question) + '</td>' +
            '<td style="white-space:pre-line">' + (lettreHtml(texteReponse(d)) || echappe(texteReponse(d))) + '</td>' +
            '<td>' + echappe(texteAttendu(d)) + '</td>' +
@@ -2327,8 +2328,8 @@ table.books td.act{text-align:right}
         h += '<tr class="ligne-correction"><td colspan="5"><details><summary>Voir le corrigé remis au stagiaire</summary>' +
              '<div style="margin-top:.4rem;font-size:.9rem">' + corrigeRemis + '</div></details></td></tr>';
       }
-      if (corrigeable) {
-        h += '<tr class="ligne-correction"><td colspan="5">' +
+      if (corrigeable || !auto) {
+        h += '<tr class="ligne-correction"' + (corrigeable ? '' : ' hidden data-zone-modif="' + echappe(d.question) + '"') + '><td colspan="5">' +
              (rc ? '<p class="muted" style="margin:0 0 .4rem">Commentaire du formateur : « ' + echappe(rc.motif) +
                    ' » — ' + echappe(String(rc.effectuee_le || '').slice(0, 16).replace('T', ' ')) + '</p>' : '') +
              '<div class="correction-question">' +
@@ -2456,6 +2457,13 @@ table.books td.act{text-align:right}
     var zone = $('#detail-copie');
     Array.prototype.forEach.call(zone.querySelectorAll('[data-noter]'), function (b) {
       b.addEventListener('click', function (ev) { ev.preventDefault(); noterQuestion(b.getAttribute('data-noter'), b); });
+    });
+    Array.prototype.forEach.call(zone.querySelectorAll('[data-modifier]'), function (b) {
+      b.addEventListener('click', function (ev) {
+        ev.preventDefault();
+        var tr = zone.querySelector('[data-zone-modif="' + b.getAttribute('data-modifier') + '"]');
+        if (tr) tr.hidden = !tr.hidden;
+      });
     });
     Array.prototype.forEach.call(zone.querySelectorAll('[data-rapide]'), function (b) {
       b.addEventListener('click', function (ev) {
@@ -3186,6 +3194,23 @@ table.books td.act{text-align:right}
         noter(b.dataset.sValider, String(ch.value).replace(',', '.'), b);
       });
     });
+    Array.prototype.forEach.call(z.querySelectorAll('[data-s-accepter]'), function (b) {
+      b.addEventListener('click', function (ev) {
+        ev.preventDefault();
+        var tents = b.dataset.tents.split(','), ref = b.dataset.sAccepter, pts = Number(b.dataset.pts);
+        if (!confirm('Accepter la réponse « ' + b.dataset.rep + ' » pour ' + tents.length + ' copie(s) ? Elles recevront ' + pts + ' point(s) sur cette question.')) return;
+        b.disabled = true; b.textContent = 'Enregistrement…';
+        tents.reduce(function (pr, t) {
+          return pr.then(function () {
+            return appeler('eval', 'corriger_question', { p_tentative: +t, p_question: ref, p_note: pts,
+              p_commentaire: 'Réponse « ' + b.dataset.rep + ' » acceptée par le formateur' });
+          });
+        }, Promise.resolve()).then(function () {
+          alerte('#msg-synthese', 'Réponse acceptée sur ' + tents.length + ' copie(s).', 'ok');
+          var y = window.scrollY; return SYNTH.recharger().then(function () { window.scrollTo(0, y); });
+        }).catch(function (e) { alerte('#msg-synthese', e.message); b.disabled = false; b.textContent = 'Accepter cette réponse'; });
+      });
+    });
     var tg = $('#btn-anonyme');
     if (tg) tg.onclick = function () {
       var anon = tg.dataset.anon !== '1'; tg.dataset.anon = anon ? '1' : '0';
@@ -3240,10 +3265,13 @@ table.books td.act{text-align:right}
         q.rep.forEach(function (x) {
           var pts = Number(x.d.points) || 0, n = noteQuestion(x.d, x.rc);
           if (n != null && n >= pts) q.justes++;
-          else { var k = texteReponse(x.d); faux[k] = (faux[k] || 0) + 1; }
+          else { var k = texteReponse(x.d); (faux[k] = faux[k] || []).push(x.l.tentative_id); }
         });
-        q.pire = Object.keys(faux).sort(function (a, b2) { return faux[b2] - faux[a]; })[0];
-        q.nPire = q.pire ? faux[q.pire] : 0;
+        q.pts = Number(q.d0.points) || 1;
+        q.faux = Object.keys(faux).map(function (k) { return { rep: k, tents: faux[k] }; })
+          .sort(function (a, b2) { return b2.tents.length - a.tents.length; });
+        q.pire = q.faux.length ? q.faux[0].rep : null;
+        q.nPire = q.faux.length ? q.faux[0].tents.length : 0;
       });
       choix.sort(function (a, b2) { return a.justes / a.rep.length - b2.justes / b2.rep.length; });
       var faibles = choix.filter(function (q) { return q.justes / q.rep.length < 0.8; });
@@ -3251,8 +3279,13 @@ table.books td.act{text-align:right}
       h += (faibles.length ? faibles : choix.slice(0, 3)).map(function (q) {
         var p = q.justes / q.rep.length;
         return '<div class="synth-ligne"><strong>Q' + q.num + '</strong><div>' + forme(q.d0.enonce || q.ref) +
-          (q.nPire ? '<div class="muted" style="font-size:.8rem">' + q.nPire + (q.nPire > 1 ? ' ont' : ' a') + ' répondu « ' + echappe(q.pire) + ' » — attendu : « ' +
-            echappe(texteAttendu(q.d0)) + ' »</div>' : '') + '</div>' +
+          (q.faux.length ? '<div class="muted" style="font-size:.8rem">Attendu : « ' + echappe(texteAttendu(q.d0)) + ' »</div>' +
+            q.faux.map(function (f) {
+              return '<div style="font-size:.8rem;display:flex;gap:.5rem;align-items:center;margin-top:.2rem">' +
+                '<span>' + f.tents.length + (f.tents.length > 1 ? ' ont' : ' a') + ' répondu « ' + echappe(f.rep) + ' »</span>' +
+                '<button class="btn-mini" data-s-accepter="' + echappe(q.ref) + '" data-tents="' + f.tents.join(',') + '" data-pts="' + q.pts +
+                '" data-rep="' + echappe(f.rep) + '" title="Donne les points de la question à ces copies">Accepter cette réponse</button></div>';
+            }).join('') : '') + '</div>' +
           '<div><div class="barre"><i style="width:' + Math.round(p * 100) + '%" class="' + (p >= 0.8 ? 'b-ok' : p >= 0.5 ? 'b-moy' : 'b-ko') + '"></i></div>' +
           '<span class="muted" style="font-size:.78rem">' + q.justes + ' / ' + q.rep.length + ' justes</span></div></div>';
       }).join('');
@@ -3372,7 +3405,10 @@ table.books td.act{text-align:right}
         } else {
           items.push('<div class="synth-ligne" style="grid-template-columns:3rem minmax(0,1fr)"><strong>Q' + (k + 1) + '</strong><div>' +
             forme(d.enonce || d.question) + '<div style="font-size:.84rem"><span class="el-ko">✗ ' + echappe(texteReponse(d)) +
-            '</span><br><span class="el-ok">✓ ' + echappe(texteAttendu(d)) + '</span></div></div></div>');
+            '</span><br><span class="el-ok">✓ ' + echappe(texteAttendu(d)) + '</span></div>' +
+            '<div class="rapides" style="margin-top:.3rem">' + pastille(n, pts || 1) +
+            '<button class="btn-mini" data-s-rapide="' + echappe(l.tentative_id + '|' + d.question) + '" data-valeur="' + (pts || 1) +
+            '" title="Donne les points de la question">Accepter sa réponse</button></div></div></div>');
         }
       });
       if (items.length) blocs.push('<details class="bloc-auto" data-cle="f' + l.etape_id + '"><summary><strong>' + echappe(l.etape_titre) +
