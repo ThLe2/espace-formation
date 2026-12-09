@@ -225,6 +225,7 @@ video{width:100%; display:block; background:#000}
 .question-num{font-size:.72rem; font-weight:700; letter-spacing:.12em; color:var(--rose); text-transform:uppercase}
 .question-enonce{font-weight:600; color:var(--vert); margin:.35rem 0 1rem; font-size:1.02rem}
 /* Les e-mails reproduits, listes et blocs signature gardent leurs retours à la ligne. */
+.question-enonce strong, .corrige li > strong strong, .tri-carte .txt strong{font-weight:800; color:#8C1E70; text-decoration:underline; text-underline-offset:3px}
 .question-enonce, .prop span, .corrige .muted, .corrige .texte-stagiaire{white-space:pre-line}
 .support-video{margin-top:1.4rem; padding-top:1rem; border-top:1px solid var(--trame)}
 .corrige .texte-stagiaire{display:block; margin:.5rem 0; padding:.6rem .8rem; background:var(--fond); border-left:3px solid var(--trame)}
@@ -714,6 +715,15 @@ textarea:focus{border-color:var(--prune); outline:none; box-shadow:0 0 0 3px var
       .replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')
       .replace(/"/g,'&quot;').replace(/'/g,'&#39;');
   }
+  /* Gras et italique dans les textes simples (09/12/2026) : **mot**, <b>, <strong>,
+     <i> et <em> sont mis en forme. Le texte est d'abord échappé : aucune autre
+     balise, aucun attribut ne peut passer. */
+  function forme(t) {
+    return echappe(t)
+      .replace(/\*\*(?=\S)([^*]+?)\*\*/g, '<strong>$1</strong>')
+      .replace(/&lt;(b|strong)&gt;([\s\S]*?)&lt;\/\1&gt;/gi, '<strong>$2</strong>')
+      .replace(/&lt;(i|em)&gt;([\s\S]*?)&lt;\/\1&gt;/gi, '<em>$2</em>');
+  }
   /* Texte riche (28/11/2026) : une consigne ou une explication qui commence
      par « < » est du HTML de mise en forme, rendu après assainissement —
      balises de structure et de mise en forme seulement, attribut class seul,
@@ -722,7 +732,7 @@ textarea:focus{border-color:var(--prune); outline:none; box-shadow:0 0 0 3px var
   var BALISES_RICHES = { DIV:1, SPAN:1, P:1, STRONG:1, EM:1, B:1, I:1, U:1, S:1, DEL:1, BR:1, UL:1, OL:1, LI:1,
                          H4:1, H5:1, TABLE:1, THEAD:1, TBODY:1, TR:1, TH:1, TD:1 };
   function riche(t) {
-    if (!estRiche(t)) return echappe(t);
+    if (!estRiche(t)) return forme(t);
     var doc = new DOMParser().parseFromString('<div>' + t + '</div>', 'text/html');
     var racine = doc.body.firstChild;
     (function nettoie(n) {
@@ -752,7 +762,7 @@ textarea:focus{border-color:var(--prune); outline:none; box-shadow:0 0 0 3px var
   function explication(t, avecSaut) {
     if (!t) return '';
     return estRiche(t) ? '<div class="riche">' + riche(t) + '</div>'
-                       : (avecSaut ? '<br>' : '') + '<span class="muted">' + echappe(t) + '</span>';
+                       : (avecSaut ? '<br>' : '') + '<span class="muted">' + forme(t) + '</span>';
   }
   /* Saisie en dialogue : regle.dialogues[ref] = [rôle du conseiller, rôle du client]
      (ou regle.dialogue pour toutes les questions ouvertes de l'étape). La
@@ -2411,7 +2421,7 @@ textarea:focus{border-color:var(--prune); outline:none; box-shadow:0 0 0 3px var
                    (q.groupe && !estRiche(q.consigne) ? '<p class="eyebrow">' + echappe(q.groupe) + '</p>' : '') +
                    (q.consigne ? (estRiche(q.consigne)
                      ? '<div class="atelier-consigne riche">' + riche(q.consigne) + '</div>'
-                     : '<p class="atelier-consigne">' + echappe(q.consigne) + '</p>') : '') +
+                     : '<p class="atelier-consigne">' + forme(q.consigne) + '</p>') : '') +
                    '</div>';
             }
           }
@@ -2424,7 +2434,7 @@ textarea:focus{border-color:var(--prune); outline:none; box-shadow:0 0 0 3px var
           }
           h += '<div class="question"><span class="question-num">Question ' + (i + 1) +
                ' · ' + q.points + ' point' + (q.points > 1 ? 's' : '') + '</span>' +
-               '<p class="question-enonce">' + (q.type === 'trous' ? 'Complétez le texte.' : echappe(q.enonce)) + '</p>';
+               '<p class="question-enonce">' + (q.type === 'trous' ? 'Complétez le texte.' : forme(q.enonce)) + '</p>';
           if (q.type === 'appariement' || q.type === 'ordre' || q.type === 'trous') {
             h += saisieComposee(q);
           } else if (q.type === 'ouverte') {
@@ -2451,7 +2461,7 @@ textarea:focus{border-color:var(--prune); outline:none; box-shadow:0 0 0 3px var
               var val = (o && typeof o === 'object') ? o.cle : j;
               var txt = (o && typeof o === 'object') ? o.texte : o;
               h += '<label class="prop"><input type="' + type + '" name="' + echappe(q.ref) +
-                   '" value="' + echappe(String(val)) + '"><span>' + echappe(String(txt)) + '</span></label>';
+                   '" value="' + echappe(String(val)) + '"><span>' + forme(String(txt)) + '</span></label>';
             });
             if (q.type === 'multiple') h += '<p class="muted" style="font-size:.82rem;margin:.4rem 0 0">Plusieurs réponses possibles.</p>';
           }
@@ -2592,18 +2602,18 @@ textarea:focus{border-color:var(--prune); outline:none; box-shadow:0 0 0 3px var
            'Touchez une proposition déjà reliée pour la libérer.</p><div class="app-elements" role="group" aria-label="Éléments à relier">';
       g.forEach(function (x, i) {
         h += '<button type="button" class="app-g" data-g="' + i + '" aria-pressed="' + (i === 0) + '"><span class="lettre">' +
-             String.fromCharCode(65 + i) + '</span><span>' + echappe(texteProp(x)) + '</span><span class="etat"></span></button>';
+             String.fromCharCode(65 + i) + '</span><span>' + forme(texteProp(x)) + '</span><span class="etat"></span></button>';
       });
       h += '</div><div class="app-defs" role="group" aria-label="Propositions">';
       d.forEach(function (y, j) {
         h += '<button type="button" class="app-d" data-d="' + j + '" aria-label="' + echappe(texteProp(y)) + ' : non reliée"><span class="lettre">·</span><span>' +
-             echappe(texteProp(y)) + '</span></button>';
+             forme(texteProp(y)) + '</span></button>';
       });
       h += '</div><p class="app-annonce" aria-live="polite" style="position:absolute;left:-9999px"></p></div>';
     } else if (q.type === 'ordre') {
       h += '<ol class="ordre-liste" data-q="' + ref + '" data-ordre="' + ref + '" aria-label="Éléments à classer">';
       (Array.isArray(pr) ? pr : []).forEach(function (x, i) {
-        h += '<li data-i="' + i + '"><span class="poignee" aria-hidden="true">⋮⋮</span><span class="rang"></span><span class="txt">' + echappe(texteProp(x)) + '</span>' +
+        h += '<li data-i="' + i + '"><span class="poignee" aria-hidden="true">⋮⋮</span><span class="rang"></span><span class="txt">' + forme(texteProp(x)) + '</span>' +
              '<button type="button" class="monter" aria-label="Monter « ' + echappe(texteProp(x)) + ' »">↑</button>' +
              '<button type="button" class="descendre" aria-label="Descendre « ' + echappe(texteProp(x)) + ' »">↓</button></li>';
       });
@@ -2613,7 +2623,7 @@ textarea:focus{border-color:var(--prune); outline:none; box-shadow:0 0 0 3px var
       var t = trousEnonce(q.enonce), choix = (pr && pr.trous) || [];
       h += '<p class="trous-texte" data-q="' + ref + '">';
       t.morceaux.forEach(function (m, k) {
-        h += echappe(m);
+        h += forme(m);
         if (k < t.numeros.length) {
           var n = t.numeros[k], liste = choix[n - 1], lib = 'Trou ' + n;
           h += (liste && liste.length)
@@ -2799,7 +2809,7 @@ textarea:focus{border-color:var(--prune); outline:none; box-shadow:0 0 0 3px var
     h += '<div class="tri-bac tri-zone" data-col="" tabindex="0" aria-label="Cartes à classer">';
     liste.forEach(function (q) {
       h += '<div class="tri-carte" role="button" tabindex="0" aria-pressed="false" data-ref="' + echappe(q.ref) + '">' +
-           '<span class="num">' + numero(q) + '.</span><span class="txt">' + echappe(q.enonce) + '</span>';
+           '<span class="num">' + numero(q) + '.</span><span class="txt">' + forme(q.enonce) + '</span>';
       cols.forEach(function (o, j) {
         var val = (o && typeof o === 'object') ? o.cle : j;
         h += '<input type="radio" name="' + echappe(q.ref) + '" value="' + echappe(String(val)) + '">';
@@ -2810,7 +2820,7 @@ textarea:focus{border-color:var(--prune); outline:none; box-shadow:0 0 0 3px var
     cols.forEach(function (o, j) {
       var txt = (o && typeof o === 'object') ? o.texte : o;
       var val = (o && typeof o === 'object') ? o.cle : j;
-      h += '<div class="tri-col"><h4>' + echappe(String(txt)) + '</h4>' +
+      h += '<div class="tri-col"><h4>' + forme(String(txt)) + '</h4>' +
            '<div class="tri-zone" data-col="' + echappe(String(val)) + '" tabindex="0" aria-label="Colonne ' +
            echappe(String(txt)) + '"></div></div>';
     });
@@ -2947,7 +2957,7 @@ textarea:focus{border-color:var(--prune); outline:none; box-shadow:0 0 0 3px var
         var dictee = d.fautes != null;
         if (dictee) {
           var nf = +d.fautes;
-          h += '<li class="' + (nf === 0 ? 'juste' : 'faux') + '"><strong>' + echappe(enonces[ref] || d.enonce || ref) + '</strong>' +
+          h += '<li class="' + (nf === 0 ? 'juste' : 'faux') + '"><strong>' + forme(enonces[ref] || d.enonce || ref) + '</strong>' +
                ' — ' + String(nf).replace('.', ',') + ' faute' + (nf > 1 ? 's' : '') +
                ' · ' + String(d.points_obtenus).replace('.', ',') + ' / ' + d.points + ' points';
           if (d.erreurs && d.erreurs.length) {
@@ -2965,7 +2975,7 @@ textarea:focus{border-color:var(--prune); outline:none; box-shadow:0 0 0 3px var
         if (d.sur != null && d.elements) {
           var po = +d.points_obtenus, pt = +d.points;
           var enonceAff = (enonces[ref] || d.enonce || ref).replace(/\{\{\s*(\d+)\s*\}\}/g, '…');
-          h += '<li class="' + (po >= pt ? 'juste' : (po > 0 ? 'partiel' : 'faux')) + '"><strong>' + echappe(enonceAff) + '</strong> — ' +
+          h += '<li class="' + (po >= pt ? 'juste' : (po > 0 ? 'partiel' : 'faux')) + '"><strong>' + forme(enonceAff) + '</strong> — ' +
                d.justes + ' sur ' + d.sur + ' · ' + String(po).replace('.', ',') + ' / ' + String(pt).replace('.', ',') +
                ' point' + (pt > 1 ? 's' : '') + corrigeCompose(d) +
                explication(d.explication, false) + ligneSource(d) + '</li>';
@@ -2976,7 +2986,7 @@ textarea:focus{border-color:var(--prune); outline:none; box-shadow:0 0 0 3px var
         if (d.attendu && d.attendu.correction === 'elements') {
           var obt = +d.points_obtenus, sur = +d.points;
           h += '<li class="' + (obt >= sur ? 'juste' : (obt > 0 ? 'partiel' : 'faux')) + '"><strong>' +
-               echappe(enonces[ref] || d.enonce || ref) + '</strong> — ' +
+               forme(enonces[ref] || d.enonce || ref) + '</strong> — ' +
                String(obt).replace('.', ',') + ' / ' + String(sur).replace('.', ',') + ' point' + (sur > 1 ? 's' : '');
           if (texte) h += '<span class="texte-stagiaire"><em>Votre texte :</em>\n' + echappe(texte) + '</span>';
           h += '<ul class="elements">' +
@@ -3002,7 +3012,7 @@ textarea:focus{border-color:var(--prune); outline:none; box-shadow:0 0 0 3px var
           if (att) bonne = '<span class="bonne-reponse">' + (don ? 'Votre réponse : <s>' + echappe(don) + '</s> · ' : '') +
                            'Bonne réponse : <b>' + echappe(att) + '</b></span>';
         }
-        h += '<li class="' + c + '"><strong>' + echappe(enonces[ref] || d.enonce || ref) + '</strong>' +
+        h += '<li class="' + c + '"><strong>' + forme(enonces[ref] || d.enonce || ref) + '</strong>' +
              (d.juste === true ? ' — réponse correcte' : d.juste === false ? ' — réponse incorrecte'
                : autonome ? ' — comparez votre texte à la réponse modèle' : ' — à corriger par le formateur') +
              bonne +
@@ -3065,7 +3075,7 @@ textarea:focus{border-color:var(--prune); outline:none; box-shadow:0 0 0 3px var
       var libelle = d.juste === true ? 'Réponse correcte' : (d.juste === false ? 'Réponse incorrecte' : 'Réponse rédigée');
       corps += '<section class="q ' + etat_ + '"><p class="num">Question ' + (i + 1) +
                (d.theme ? ' · ' + esc(d.theme) : '') + ' · <strong>' + libelle + '</strong></p>' +
-               '<p class="enonce">' + esc(d.enonce || '') + '</p>';
+               '<p class="enonce">' + forme(d.enonce || '') + '</p>';
       var props = Array.isArray(d.propositions) ? d.propositions : [];
       var bonnes = liste(d.attendu && d.attendu.index), miennes = liste(d.donnee && d.donnee.index);
       if (props.length) {
@@ -3075,7 +3085,7 @@ textarea:focus{border-color:var(--prune); outline:none; box-shadow:0 0 0 3px var
           var marques = (bonne ? '<span class="m ok">bonne réponse</span>' : '') +
                         (mienne ? '<span class="m ' + (bonne ? 'ok' : 'ko') + '">votre réponse</span>' : '');
           return '<li class="' + cl + '"><span class="puce">' + (bonne ? '✓' : (mienne ? '✗' : '')) + '</span>' +
-                 esc(typeof pr === 'object' ? (pr.texte || pr.libelle || '') : pr) + marques + '</li>';
+                 forme(typeof pr === 'object' ? (pr.texte || pr.libelle || '') : pr) + marques + '</li>';
         }).join('') + '</ul>';
       }
       if (d.donnee && d.donnee.texte) {
@@ -3092,7 +3102,7 @@ textarea:focus{border-color:var(--prune); outline:none; box-shadow:0 0 0 3px var
         corps += '<div class="bloc"><p class="tit">Points attendus</p><ul class="attendus">' +
           d.attendu.a_cocher.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ul></div>';
       }
-      if (d.explication) corps += '<div class="bloc expl"><p class="tit">Explication</p><p class="txt">' + esc(texteBrut(d.explication)) + '</p></div>';
+      if (d.explication) corps += '<div class="bloc expl"><p class="tit">Explication</p><p class="txt">' + forme(texteBrut(d.explication)) + '</p></div>';
       if (d.source) corps += '<p class="source">Source : ' + esc(d.source) + '</p>';
       corps += '</section>';
     });
@@ -3110,7 +3120,7 @@ textarea:focus{border-color:var(--prune); outline:none; box-shadow:0 0 0 3px var
       '.score{font-size:1.6rem;font-weight:700;color:#5E1349;margin:.6rem 0 0}.score span{font-size:1rem;color:#7A6B76;font-weight:400}' +
       '.q{border:1px solid #E7DCE3;border-left:4px solid #C9B9C4;padding:.9rem 1.1rem;margin:0 0 1rem;page-break-inside:avoid}' +
       '.q.juste{border-left-color:#2F7A4F}.q.faux{border-left-color:#B23A48}' +
-      '.num{font-size:.8rem;color:#7A6B76;margin:0}.enonce{font-weight:600;margin:.35rem 0 .6rem}' +
+      '.num{font-size:.8rem;color:#7A6B76;margin:0}.enonce{font-weight:600;margin:.35rem 0 .6rem}.enonce strong{font-weight:800;text-decoration:underline}' +
       '.props{list-style:none;padding:0;margin:0}.props li{padding:.3rem .5rem;margin:.15rem 0;border-radius:4px}' +
       '.props li.bonne{background:#E9F5EE}.props li.erreur{background:#FBE9EB}' +
       '.puce{display:inline-block;width:1.3rem;font-weight:700}' +
