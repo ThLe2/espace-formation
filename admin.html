@@ -124,6 +124,17 @@ tr.sorti td{color:var(--gris-moyen)}
 .lettre-vue{font-family:Georgia,'Times New Roman',serif;font-size:.9rem;line-height:1.45;background:#fff;border:1px solid var(--trame);padding:.7rem .9rem;white-space:normal;min-width:22rem}
 .lettre-vue .l{white-space:pre-wrap;min-height:1.3em}.lettre-vue .l.droite{margin-left:50%}.lettre-vue .l.centre{text-align:center}
 .matrice{overflow-x:auto}
+.el-ok{color:var(--vert);font-size:.84rem;margin:.2rem 0}
+.el-ko{color:var(--rouge);font-size:.84rem;margin:.2rem 0}
+.metriques{display:grid;grid-template-columns:repeat(auto-fit,minmax(9rem,1fr));gap:.6rem;margin:.6rem 0}
+.metrique{background:var(--fond);border-radius:6px;padding:.5rem .7rem}.metrique span{font-size:.76rem;color:var(--gris-moyen)}.metrique b{display:block;font-size:1.2rem}
+.synth-tete{display:flex;justify-content:space-between;align-items:center}
+.synth-ligne{display:grid;grid-template-columns:3rem minmax(0,1fr) 9rem;gap:.7rem;align-items:center;padding:.4rem 0;border-top:1px solid var(--trame);font-size:.88rem}
+.barre{height:7px;border-radius:4px;background:var(--trame);position:relative}
+.barre i{position:absolute;left:0;top:0;bottom:0;border-radius:4px}
+.barre .b-ok{background:var(--vert)}.barre .b-moy{background:#C99A2E}.barre .b-ko{background:var(--rouge)}
+.barre .b-repere{width:2px;background:var(--gris);top:-3px;bottom:-3px;border-radius:0}
+th.cliquable,strong.cliquable{cursor:pointer;text-decoration:underline dotted}
 .redac-titre{margin:1rem 0 .4rem}
 .redac-carte{border:1px solid var(--trame);border-radius:8px;padding:.7rem .9rem;margin:.5rem 0;background:#fff}
 .redac-tete{display:flex;justify-content:space-between;gap:.8rem;align-items:flex-start}
@@ -475,7 +486,8 @@ table.books td.act{text-align:right}
 
       <div class="carte" id="carte-matrice" hidden>
         <h2 id="titre-matrice">Détail</h2>
-        <p class="sub">Cliquez sur une note pour ouvrir la copie correspondante.
+        <p class="sub">Cliquez sur l'intitulé d'une colonne pour la synthèse du groupe sur cette étape,
+          sur un nom pour la fiche du stagiaire, sur une note pour ouvrir la copie.
           Une case vide signifie qu'aucune copie n'a été remise. La moyenne est
           pondérée au barème : survolez-la pour voir le détail des points.</p>
         <div class="matrice" id="detail-matrice"></div>
@@ -485,6 +497,15 @@ table.books td.act{text-align:right}
           <button class="btn btn-secondaire" id="btn-export-pdf">Exporter en PDF</button>
           <button class="btn-mini" id="btn-fermer-matrice">Fermer</button>
         </div>
+      </div>
+
+      <div class="carte" id="carte-synthese" hidden>
+        <h2 id="titre-synthese">Synthèse</h2>
+        <p class="sub">Notes et notions du groupe, réponses rédigées corrigées question par question.
+          La note n'est visible que du formateur ; le stagiaire voit son niveau.</p>
+        <div id="msg-synthese"></div>
+        <div id="detail-synthese"></div>
+        <div class="actions"><button class="btn-mini" id="btn-fermer-synthese">Fermer</button></div>
       </div>
 
       <div class="carte" id="carte-satisfaction" hidden>
@@ -971,6 +992,7 @@ table.books td.act{text-align:right}
     });
     $('#btn-export-matrice').addEventListener('click', exporterMatrice);
     $('#btn-export-pdf').addEventListener('click', exporterPdf);
+    $('#btn-fermer-synthese').addEventListener('click', function () { $('#carte-synthese').hidden = true; });
     $('#btn-fermer-matrice').addEventListener('click', function () {
       $('#carte-matrice').hidden = true;
       $('#carte-satisfaction').hidden = true;
@@ -2222,8 +2244,12 @@ table.books td.act{text-align:right}
         if (!corr[r.question_ref]) corr[r.question_ref] = r;
         if (!diag[r.question_ref] && /^Pré-diagnostic automatique/.test(r.motif || '')) diag[r.question_ref] = r;
       });
-      return { diag: diag, id: t.id, soumise_le: t.soumise_le, score_auto: t.score_auto, bareme_total: t.bareme_total,
-               detail: (t.reponses && t.reponses.detail) || [], annotations: res[1] || [], corrections: corr };
+      var c = { diag: diag, id: t.id, soumise_le: t.soumise_le, score_auto: t.score_auto, bareme_total: t.bareme_total,
+               detail: (t.reponses && t.reponses.detail) || [], annotations: res[1] || [], corrections: corr, libs: {} };
+      var refs = c.detail.filter(estRedigee).map(function (d) { return d.question; });
+      if (!refs.length) return c;
+      return appeler('eval', 'elements_attendus', { p_refs: refs })
+        .then(function (l) { c.libs = l || {}; return c; }, function () { return c; });
     });
   }
 
@@ -2372,7 +2398,7 @@ table.books td.act{text-align:right}
       var d = x.d, rc = c.corrections[d.question], pts = Number(d.points) || 1;
       var note = rc ? Number(rc.note_retenue) : d.points_obtenus != null ? Number(d.points_obtenus) : null;
       var ratio = note == null ? null : note / pts;
-      var el = manquantsDe(d, (c.diag || {})[d.question]);
+      var el = elementsQuestion(d, (c.diag || {})[d.question], (c.libs || {})[d.question]);
       var modele = texteBrut(d.explication || '').replace(/^Réponse modèle\s*:\s*/, '');
       var proche = procheDuModele(d.donnee.texte, modele);
       return { x: x, d: d, rc: rc, pts: pts, note: note, ratio: ratio, el: el, modele: modele, proche: proche };
@@ -2397,9 +2423,11 @@ table.books td.act{text-align:right}
         '<div class="redac-cols"><div><p class="redac-lab">Réponse du stagiaire</p><div class="redac-txt">' +
           (lettreHtml(d.donnee.texte) || echappe(d.donnee.texte || '—')) + '</div></div>' +
         '<div><p class="redac-lab">Réponse modèle</p><div class="redac-txt modele">' + forme(k.modele || '—') + '</div></div></div>' +
-        ((k.el.trouves && k.el.trouves.length) || k.el.manquants.length
-          ? '<ul class="redac-el">' + (k.el.trouves || []).map(function (e) { return '<li class="t">✓ ' + echappe(e) + '</li>'; }).join('') +
-            k.el.manquants.map(function (e) { return '<li class="m">✗ ' + echappe(e) + '</li>'; }).join('') + '</ul>' : '') +
+        (k.el.trouves.length ? '<p class="el-ok">✓ ' + k.el.trouves.map(echappe).join(' · ') + '</p>' : '') +
+        (k.el.manquants.length ? '<p class="el-ko">✗ ' + k.el.manquants.map(function (m) {
+          return echappe(m) + (k.el.suspects.indexOf(m) >= 0 ? '*' : ''); }).join(' · ') + '</p>' : '') +
+        (k.el.suspects.length ? '<p class="muted" style="font-size:.78rem;margin:.1rem 0 .4rem">* les mots de cet élément figurent pourtant dans la réponse : ' +
+          'vérifiez, la liste des formulations est sans doute à compléter.</p>' : '') +
         (k.proche >= 0.5 ? '<p class="redac-alerte">⚠ Réponse très proche du modèle mot pour mot (' + Math.round(k.proche * 100) + ' % des tournures)</p>' : '') +
         '<div class="correction-question"><label>Note (sur ' + nombre(k.pts) + ')<input type="number" min="0" max="' + k.pts + '" step="' + pas + '" data-note="' + q + '"' +
           (k.note != null ? ' value="' + Math.round(k.note * 100) / 100 + '"' : '') + '></label>' +
@@ -2951,7 +2979,7 @@ table.books td.act{text-align:right}
     var p = pivoter(), cols = p.cols, lignes = p.lignes;
     var h = '<table><tr><th>Civilit\u00e9</th><th>Nom</th><th>Pr\u00e9nom</th>';
     cols.forEach(function (c) {
-      h += '<th class="col-note" title="' + echappe(c.titre) + '">' + echappe(c.colonne) + '</th>';
+      h += '<th class="col-note cliquable" data-synth-etape="' + c.id + '" title="Synthèse du groupe — ' + echappe(c.titre) + '">' + echappe(c.colonne) + '</th>';
     });
     h += '<th class="col-note">Moyenne /20</th><th class="col-note">Achev\u00e9</th></tr>';
     h += '<tr class="questions"><td colspan="3">Questions</td>';
@@ -2963,7 +2991,7 @@ table.books td.act{text-align:right}
       var points = 0, bareme = 0, nb = 0;
       var ligne = '<tr' + (l.sorti ? ' class="sorti"' : '') + '>' +
         '<td>' + echappe(l.civilite || '') + '</td>' +
-        '<td><strong>' + echappe(l.nom) + '</strong>' +
+        '<td><strong class="cliquable" data-synth-stag="' + echappe(l.id) + '" title="Fiche du stagiaire">' + echappe(l.nom) + '</strong>' +
         (l.sorti ? '<span class="etiquette">sorti' +
           (l.motif ? ' \u2014 ' + echappe(l.motif) : '') + '</span>' : '') + '</td>' +
         '<td>' + echappe(l.prenom) + '</td>';
@@ -3003,6 +3031,12 @@ table.books td.act{text-align:right}
       (possibles ? Math.round(100 * faits / possibles) + ' %' : '\u2014') + '</td></tr></table>';
 
     $('#detail-matrice').innerHTML = h;
+    Array.prototype.forEach.call($('#detail-matrice').querySelectorAll('[data-synth-etape]'), function (c) {
+      c.addEventListener('click', function () { ouvrirSyntheseEtape(+this.dataset.synthEtape); });
+    });
+    Array.prototype.forEach.call($('#detail-matrice').querySelectorAll('[data-synth-stag]'), function (c) {
+      c.addEventListener('click', function () { ouvrirFicheStagiaire(this.dataset.synthStag); });
+    });
     Array.prototype.forEach.call($('#detail-matrice').querySelectorAll('[data-tentative]'),
       function (c) {
         c.addEventListener('click', function () {
@@ -3012,6 +3046,348 @@ table.books td.act{text-align:right}
           $('#titre-copie').textContent = libelle;
         });
       });
+  }
+
+  /* ------------------------------------------------------------------ *
+   * Synthèses formateur (09/12/2026)
+   * A. Un QCM pour tout le groupe : notions ratées aux questions à choix,
+   *    puis chaque réponse rédigée corrigée question par question sur
+   *    l'ensemble des copies (éléments trouvés / manquants, pré-note,
+   *    boutons rapides, réponses proches entre stagiaires).
+   * B. Un stagiaire sur tout le DA : notes comparées au groupe, thèmes
+   *    qui reviennent, et le détail de chaque question non réussie.
+   * Les éléments trouvés des copies antérieures se déduisent des éléments
+   * attendus (eval.elements_attendus) moins les manquants du pré-diagnostic.
+   * Un élément « manquant » dont les mots figurent dans la réponse est
+   * signalé à vérifier : la liste des formulations est alors à compléter.
+   * ------------------------------------------------------------------ */
+  var SYNTH = null;
+  var MOTS_VIDES = { 'obligatoire': 1, 'obligatoires': 1, 'quelque': 1, 'toujours': 1, 'jamais': 1,
+    'notamment': 1, 'desormais': 1, 'lorsque': 1, 'depuis': 1, 'contrat': 1, 'credit': 1, 'credits': 1 };
+  function sansAccent(t) {
+    return String(t || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '')
+      .replace(/[^a-z0-9]+/g, ' ').trim();
+  }
+  function trigrammes(t) {
+    var w = sansAccent(t).split(' ').filter(function (x) { return x.length > 2; }), o = {}, n = 0;
+    for (var i = 0; i + 2 < w.length; i++) { var k = w[i] + ' ' + w[i + 1] + ' ' + w[i + 2]; if (!o[k]) { o[k] = 1; n++; } }
+    return { o: o, n: n };
+  }
+  function similitude(a, b) {
+    if (a.n < 8 || b.n < 8) return 0;
+    var c = 0; for (var k in a.o) if (b.o[k]) c++;
+    return c / Math.min(a.n, b.n);
+  }
+  /* Un manquant dont la moitié au moins des mots significatifs (6 lettres
+     et plus, comparés sur leurs 6 premières lettres) figure dans la réponse. */
+  function manquantSuspect(lib, rep) {
+    var r = {}; sansAccent(rep).split(' ').forEach(function (w) { if (w.length >= 5) r[w.slice(0, 6)] = 1; });
+    var mots = sansAccent(String(lib).replace(/^[^:]{0,40}:\s*/, '')).split(' ')
+      .filter(function (w) { return w.length >= 6 && !MOTS_VIDES[w]; });
+    if (!mots.length) return false;
+    var vus = mots.filter(function (w) { return r[w.slice(0, 6)]; }).length;
+    return vus >= Math.max(1, Math.ceil(mots.length / 2));
+  }
+  function noteQuestion(d, rc) {
+    if (rc) return Number(rc.note_retenue);
+    if (d.points_obtenus != null) return Number(d.points_obtenus);
+    if (d.juste === true) return Number(d.points) || 0;
+    if (d.juste === false) return 0;
+    return null;
+  }
+  function elementsQuestion(d, dg, libs) {
+    var m = manquantsDe(d, dg).manquants || [];
+    var t = d.trouves || (libs ? libs.filter(function (l) { return m.indexOf(l) < 0; }) : []);
+    var rep = d.donnee && d.donnee.texte || '';
+    return { trouves: t, manquants: m, suspects: m.filter(function (l) { return manquantSuspect(l, rep); }) };
+  }
+  function lireCopies(ids) {
+    var liste = ids.join(',');
+    return Promise.all([
+      lire('eval', 'tentatives?select=id,reponses&id=in.(' + liste + ')'),
+      lire('eval', 'recorrections?select=tentative_id,question_ref,note_avant,note_retenue,motif,effectuee_le' +
+                   '&tentative_id=in.(' + liste + ')&order=effectuee_le.desc,id.desc')
+    ]).then(function (r) {
+      var copies = {};
+      (r[0] || []).forEach(function (t) { copies[t.id] = { detail: (t.reponses && t.reponses.detail) || [], corr: {}, diag: {} }; });
+      (r[1] || []).forEach(function (x) {
+        var c = copies[x.tentative_id]; if (!c) return;
+        if (!c.corr[x.question_ref]) c.corr[x.question_ref] = x;
+        if (!c.diag[x.question_ref] && /^Pré-diagnostic automatique/.test(x.motif || '')) c.diag[x.question_ref] = x;
+      });
+      var refs = {};
+      Object.keys(copies).forEach(function (k) {
+        copies[k].detail.forEach(function (d) { if (estRedigee(d)) refs[d.question] = 1; });
+      });
+      var lr = Object.keys(refs);
+      return (lr.length ? appeler('eval', 'elements_attendus', { p_refs: lr }) : Promise.resolve({}))
+        .then(function (libs) { return { copies: copies, libs: libs || {} }; });
+    });
+  }
+  function niveau20(n) { return n == null ? null : n >= 15 ? 'acquis' : n >= 10 ? 'a_consolider' : 'a_revoir'; }
+  function pastille(note, pts) {
+    if (note == null) return '<span class="etat neutre">à corriger</span>';
+    var r = pts ? note / pts : 0;
+    return '<span class="etat ' + (r >= 1 ? 'ok' : r > 0 ? 'attention' : 'alerte') + '">' + nombre(note) + ' / ' + nombre(pts) + '</span>';
+  }
+  function nomStag(l, i) {
+    return '<span class="nom-stag" data-nom="' + echappe(l.nom + ' ' + l.prenom) + '" data-anon="Copie ' + (i + 1) + '">' +
+           echappe(l.nom + ' ' + l.prenom) + '</span>';
+  }
+  /* Carte d'une réponse rédigée : réponse, éléments, alertes, note rapide. */
+  function carteSynthese(o) {
+    var pas = o.pts / 4, cle = o.tentative + '|' + o.ref;
+    var el = o.el, sus = el.suspects;
+    return '<div class="redac-carte">' +
+      '<div class="redac-tete"><span>' + o.titre + '</span>' + pastille(o.note, o.pts) + '</div>' +
+      (o.modele != null
+        ? '<div class="redac-cols"><div><p class="redac-lab">Réponse</p><div class="redac-txt">' + echappe(o.reponse || '—') + '</div></div>' +
+          '<div><p class="redac-lab">Réponse modèle</p><div class="redac-txt modele">' + forme(o.modele || '—') + '</div></div></div>'
+        : '<div class="redac-txt" style="margin:.4rem 0">' + echappe(o.reponse || '—') + '</div>') +
+      (el.trouves.length ? '<p class="el-ok">✓ ' + el.trouves.map(echappe).join(' · ') + '</p>' : '') +
+      (el.manquants.length ? '<p class="el-ko">✗ ' + el.manquants.map(function (m) {
+        return echappe(m) + (sus.indexOf(m) >= 0 ? '*' : ''); }).join(' · ') + '</p>' : '') +
+      (sus.length ? '<p class="muted" style="font-size:.78rem;margin:.1rem 0 .4rem">* les mots de cet élément figurent pourtant dans la réponse : ' +
+        'vérifiez, la liste des formulations est sans doute à compléter.</p>' : '') +
+      (o.alertes || []).map(function (a) { return '<p class="redac-alerte">⚠ ' + a + '</p>'; }).join('') +
+      '<div class="correction-question"><span class="rapides">' + [0, o.pts / 2, o.pts].map(function (v) {
+        return '<button class="btn-mini" data-s-rapide="' + echappe(cle) + '" data-valeur="' + v + '">' + nombre(v) + '</button>'; }).join('') + '</span>' +
+      '<label>Autre note<input type="number" min="0" max="' + o.pts + '" step="' + pas + '" data-s-note="' + echappe(cle) + '"' +
+        (o.note != null ? ' value="' + Math.round(o.note * 100) / 100 + '"' : '') + '></label>' +
+      '<label class="large">Commentaire<input type="text" maxlength="500" data-s-com="' + echappe(cle) + '" placeholder="Facultatif"></label>' +
+      '<button class="btn-mini" data-s-valider="' + echappe(cle) + '">Valider</button></div></div>';
+  }
+  function brancherSynthese() {
+    var z = $('#detail-synthese');
+    function noter(cle, v, b) {
+      var p = cle.split('|'), com = z.querySelector('[data-s-com="' + cle + '"]');
+      if (v === '' || isNaN(Number(v))) { alerte('#msg-synthese', 'Saisissez une note.'); return; }
+      b.disabled = true;
+      appeler('eval', 'corriger_question', { p_tentative: +p[0], p_question: p[1], p_note: Number(v),
+        p_commentaire: (com && com.value || '').trim() || null })
+        .then(function () {
+          alerte('#msg-synthese', 'Note enregistrée.', 'ok');
+          var y = window.scrollY, ouverts = [];
+          Array.prototype.forEach.call(z.querySelectorAll('details[data-cle]'), function (d) { if (d.open) ouverts.push(d.dataset.cle); });
+          return SYNTH.recharger().then(function () {
+            ouverts.forEach(function (k) { var d = z.querySelector('details[data-cle="' + k + '"]'); if (d) d.open = true; });
+            window.scrollTo(0, y);
+          });
+        })
+        .catch(function (e) { alerte('#msg-synthese', e.message); b.disabled = false; });
+    }
+    Array.prototype.forEach.call(z.querySelectorAll('[data-s-rapide]'), function (b) {
+      b.addEventListener('click', function (ev) { ev.preventDefault(); noter(b.dataset.sRapide, b.dataset.valeur, b); });
+    });
+    Array.prototype.forEach.call(z.querySelectorAll('[data-s-valider]'), function (b) {
+      b.addEventListener('click', function (ev) {
+        ev.preventDefault();
+        var ch = z.querySelector('[data-s-note="' + b.dataset.sValider + '"]');
+        noter(b.dataset.sValider, String(ch.value).replace(',', '.'), b);
+      });
+    });
+    var tg = $('#btn-anonyme');
+    if (tg) tg.onclick = function () {
+      var anon = tg.dataset.anon !== '1'; tg.dataset.anon = anon ? '1' : '0';
+      tg.textContent = anon ? 'Afficher les noms' : 'Masquer les noms';
+      Array.prototype.forEach.call(z.querySelectorAll('.nom-stag'), function (s) { s.textContent = anon ? s.dataset.anon : s.dataset.nom; });
+    };
+  }
+  function metrique(lib, val) { return '<div class="metrique"><span>' + lib + '</span><b>' + val + '</b></div>'; }
+
+  /* ---- A. Synthèse d'une étape pour le groupe ---- */
+  function ouvrirSyntheseEtape(etapeId) {
+    var lignes = MATRICE.filter(function (r) { return r.etape_id === etapeId && r.tentative_id; })
+      .sort(function (a, b2) { return (a.nom + a.prenom).localeCompare(b2.nom + b2.prenom, 'fr'); });
+    $('#carte-synthese').hidden = false;
+    $('#msg-synthese').innerHTML = '';
+    if (!lignes.length) { $('#titre-synthese').textContent = 'Synthèse'; $('#detail-synthese').innerHTML = '<p class="muted">Aucune copie remise.</p>'; return; }
+    $('#titre-synthese').textContent = lignes[0].etape_titre + ' — ' + MATRICE_META.groupe;
+    $('#detail-synthese').innerHTML = '<p class="muted">Chargement…</p>';
+    SYNTH = { recharger: function () { return charger(); } };
+    function charger() {
+      return lireCopies(lignes.map(function (l) { return l.tentative_id; })).then(function (r) {
+        $('#detail-synthese').innerHTML = dessinerSyntheseEtape(lignes, r);
+        brancherSynthese();
+      }).catch(function (e) { $('#detail-synthese').innerHTML = '<div class="message err">' + echappe(e.message) + '</div>'; });
+    }
+    charger();
+    $('#carte-synthese').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+  function dessinerSyntheseEtape(lignes, r) {
+    var qs = [], parRef = {};
+    lignes.forEach(function (l, i) {
+      var c = r.copies[l.tentative_id]; if (!c) return;
+      c.detail.forEach(function (d, k) {
+        if (estAutonome(d) && !(r.libs[d.question])) { if (!estRedigee(d)) return; }
+        if (!parRef[d.question]) { parRef[d.question] = { ref: d.question, num: k + 1, d0: d, rep: [] }; qs.push(parRef[d.question]); }
+        parRef[d.question].rep.push({ l: l, i: i, d: d, rc: c.corr[d.question], dg: c.diag[d.question] });
+      });
+    });
+    var notes = lignes.map(function (l) { return l.note_20 == null ? null : Number(l.note_20); }).filter(function (n) { return n != null; });
+    var moy = notes.length ? notes.reduce(function (a, b2) { return a + b2; }, 0) / notes.length : null;
+    var cpt = { acquis: 0, a_consolider: 0, a_revoir: 0 };
+    notes.forEach(function (n) { cpt[niveau20(n)]++; });
+    var h = '<div class="synth-tete"><span class="muted">' + lignes.length + ' copie' + (lignes.length > 1 ? 's' : '') + '</span>' +
+      '<button class="btn-mini" id="btn-anonyme">Masquer les noms</button></div>' +
+      '<div class="metriques">' + metrique('Moyenne', moy == null ? '—' : nombre(moy)) + metrique('Acquis', cpt.acquis) +
+      metrique('À consolider', cpt.a_consolider) + metrique('À revoir', cpt.a_revoir) + '</div>';
+    /* Questions à choix */
+    var choix = qs.filter(function (q) { return !estRedigee(q.d0) && q.d0.fautes == null; });
+    if (choix.length) {
+      choix.forEach(function (q) {
+        q.justes = 0; var faux = {};
+        q.rep.forEach(function (x) {
+          var pts = Number(x.d.points) || 0, n = noteQuestion(x.d, x.rc);
+          if (n != null && n >= pts) q.justes++;
+          else { var k = texteReponse(x.d); faux[k] = (faux[k] || 0) + 1; }
+        });
+        q.pire = Object.keys(faux).sort(function (a, b2) { return faux[b2] - faux[a]; })[0];
+        q.nPire = q.pire ? faux[q.pire] : 0;
+      });
+      choix.sort(function (a, b2) { return a.justes / a.rep.length - b2.justes / b2.rep.length; });
+      var faibles = choix.filter(function (q) { return q.justes / q.rep.length < 0.8; });
+      h += '<h3>Questions à choix — notions mal comprises</h3>';
+      h += (faibles.length ? faibles : choix.slice(0, 3)).map(function (q) {
+        var p = q.justes / q.rep.length;
+        return '<div class="synth-ligne"><strong>Q' + q.num + '</strong><div>' + forme(q.d0.enonce || q.ref) +
+          (q.nPire ? '<div class="muted" style="font-size:.8rem">' + q.nPire + (q.nPire > 1 ? ' ont' : ' a') + ' répondu « ' + echappe(q.pire) + ' » — attendu : « ' +
+            echappe(texteAttendu(q.d0)) + ' »</div>' : '') + '</div>' +
+          '<div><div class="barre"><i style="width:' + Math.round(p * 100) + '%" class="' + (p >= 0.8 ? 'b-ok' : p >= 0.5 ? 'b-moy' : 'b-ko') + '"></i></div>' +
+          '<span class="muted" style="font-size:.78rem">' + q.justes + ' / ' + q.rep.length + ' justes</span></div></div>';
+      }).join('');
+      var autres = choix.length - (faibles.length || 3);
+      if (autres > 0) h += '<p class="muted" style="font-size:.82rem">' + autres + ' autre' + (autres > 1 ? 's' : '') +
+        ' question' + (autres > 1 ? 's' : '') + ' à choix réussie' + (autres > 1 ? 's' : '') + ' par au moins 80 % du groupe.</p>';
+    }
+    /* Réponses rédigées, question par question */
+    var redac = qs.filter(function (q) { return estRedigee(q.d0); });
+    if (redac.length) {
+      redac.forEach(function (q) {
+        var pts = Number(q.d0.points) || 1, som = 0, nb = 0, oublis = {};
+        q.rep.forEach(function (x) {
+          x.pts = pts; x.note = noteQuestion(x.d, x.rc);
+          if (x.note != null) { som += x.note; nb++; }
+          x.el = elementsQuestion(x.d, x.dg, r.libs[q.ref]);
+          x.el.manquants.forEach(function (m) { oublis[m] = (oublis[m] || 0) + 1; });
+          x.tri = trigrammes(x.d.donnee.texte);
+        });
+        q.moy = nb ? som / nb / pts : null; q.aCorriger = q.rep.length - nb;
+        q.oubli = Object.keys(oublis).sort(function (a, b2) { return oublis[b2] - oublis[a]; })[0];
+        q.nOubli = q.oubli ? oublis[q.oubli] : 0;
+        q.modele = texteBrut(q.d0.explication || '').replace(/^Réponse modèle\s*:\s*/, '');
+        var trm = trigrammes(q.modele);
+        q.rep.forEach(function (x) {
+          x.alertes = [];
+          var sm = similitude(x.tri, trm);
+          if (sm >= 0.5) x.alertes.push('Très proche de la réponse modèle (' + Math.round(sm * 100) + ' % des tournures)');
+          q.rep.forEach(function (y) {
+            if (y === x) return;
+            var s = similitude(x.tri, y.tri);
+            if (s >= 0.4) x.alertes.push('Formulation très proche de ' + nomStag(y.l, y.i) + ' (' + Math.round(s * 100) + ' %)');
+          });
+        });
+      });
+      redac.sort(function (a, b2) { return (a.moy == null ? -1 : a.moy) - (b2.moy == null ? -1 : b2.moy); });
+      h += '<h3>Réponses rédigées — correction question par question</h3>' +
+           '<p class="muted" style="font-size:.82rem">Les questions les moins réussies d\'abord. Ouvrez-en une pour corriger toutes les copies avec le même corrigé en tête.</p>';
+      h += redac.map(function (q) {
+        var reps = q.rep.slice().sort(function (a, b2) { return (a.note == null ? -1 : a.note) - (b2.note == null ? -1 : b2.note); });
+        return '<details class="bloc-auto" data-cle="' + echappe(q.ref) + '"><summary><strong>Q' + q.num + '</strong> ' + forme(q.d0.enonce || q.ref) +
+          '<div class="muted" style="font-size:.8rem;margin:.2rem 0 0 1rem">Groupe : ' + (q.moy == null ? '—' : Math.round(q.moy * 100) + ' %') +
+          (q.nOubli ? ' · oublié par ' + q.nOubli + ' : ' + echappe(q.oubli) : '') +
+          (q.aCorriger ? ' · <span class="etat neutre">' + q.aCorriger + ' à corriger</span>' : '') + '</div></summary>' +
+          '<div class="redac-txt modele" style="margin:.6rem 0">' + forme(q.modele || '—') + '</div>' +
+          reps.map(function (x) {
+            return carteSynthese({ titre: nomStag(x.l, x.i), reponse: x.d.donnee.texte, el: x.el, alertes: x.alertes,
+              note: x.note, pts: x.pts, tentative: x.l.tentative_id, ref: q.ref });
+          }).join('') + '</details>';
+      }).join('');
+    }
+    return h;
+  }
+
+  /* ---- B. Fiche d'un stagiaire sur le DA ---- */
+  function ouvrirFicheStagiaire(stagId) {
+    var lignes = MATRICE.filter(function (r) { return r.stagiaire_id === stagId && r.tentative_id; })
+      .sort(function (a, b2) { return a.rang - b2.rang; });
+    var s = MATRICE.filter(function (r) { return r.stagiaire_id === stagId; })[0];
+    if (!s) return;
+    $('#carte-synthese').hidden = false;
+    $('#msg-synthese').innerHTML = '';
+    $('#titre-synthese').textContent = s.nom + ' ' + s.prenom + ' — ' + MATRICE_META.da;
+    if (!lignes.length) { $('#detail-synthese').innerHTML = '<p class="muted">Aucune copie remise.</p>'; return; }
+    $('#detail-synthese').innerHTML = '<p class="muted">Chargement…</p>';
+    SYNTH = { recharger: function () { return charger(); } };
+    function charger() {
+      return lireCopies(lignes.map(function (l) { return l.tentative_id; })).then(function (r) {
+        $('#detail-synthese').innerHTML = dessinerFiche(lignes, r);
+        brancherSynthese();
+      }).catch(function (e) { $('#detail-synthese').innerHTML = '<div class="message err">' + echappe(e.message) + '</div>'; });
+    }
+    charger();
+    $('#carte-synthese').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+  function dessinerFiche(lignes, r) {
+    function moyGroupe(etapeId) {
+      var n = MATRICE.filter(function (x) { return x.etape_id === etapeId && x.note_20 != null; }).map(function (x) { return Number(x.note_20); });
+      return n.length ? n.reduce(function (a, b2) { return a + b2; }, 0) / n.length : null;
+    }
+    var notees = lignes.filter(function (l) { return l.note_20 != null; });
+    var sa = 0, sg = 0, ng = 0;
+    notees.forEach(function (l) { sa += Number(l.note_20); var g = moyGroupe(l.etape_id); if (g != null) { sg += g; ng++; } });
+    var cols = pivoter().cols, faites = {};
+    lignes.forEach(function (l) { faites[l.etape_id] = 1; });
+    var nonFaites = cols.filter(function (c) { return !faites[c.id]; }).length;
+    var h = '<div class="metriques">' +
+      metrique('Moyenne de ses notes', notees.length ? nombre(sa / notees.length) : '—') +
+      metrique('Moyenne du groupe', ng ? nombre(sg / ng) : '—') +
+      metrique('Étapes remises', lignes.length + ' / ' + cols.length) + '</div>';
+    if (nonFaites) h += '<p class="muted" style="font-size:.82rem">' + nonFaites + ' étape' + (nonFaites > 1 ? 's' : '') + ' non remise' + (nonFaites > 1 ? 's' : '') + '.</p>';
+    h += '<h3>Ses notes face au groupe</h3>';
+    h += notees.map(function (l) {
+      var g = moyGroupe(l.etape_id), n = Number(l.note_20);
+      return '<div class="synth-ligne" style="grid-template-columns:minmax(0,1fr) 10rem 7rem"><span>' + echappe(l.etape_titre) + '</span>' +
+        '<div class="barre"><i style="width:' + (n * 5) + '%" class="' + (n >= 15 ? 'b-ok' : n >= 10 ? 'b-moy' : 'b-ko') + '"></i>' +
+        (g != null ? '<i class="b-repere" style="left:' + (g * 5) + '%"></i>' : '') + '</div>' +
+        '<span style="font-size:.84rem"><strong>' + nombre(n) + '</strong> <span class="muted">· gr. ' + (g == null ? '—' : nombre(g)) + '</span></span></div>';
+    }).join('') + '<p class="muted" style="font-size:.78rem">Barre : sa note · trait : moyenne du groupe.</p>';
+    /* Questions non réussies, par étape, et thèmes qui reviennent */
+    var themes = {}, blocs = [];
+    lignes.forEach(function (l) {
+      var c = r.copies[l.tentative_id]; if (!c) return;
+      var items = [];
+      c.detail.forEach(function (d, k) {
+        if (estAutonome(d) && !r.libs[d.question]) return;
+        var rc = c.corr[d.question], pts = Number(d.points) || 0, n = noteQuestion(d, rc);
+        if (n != null && n >= pts) return;
+        var th = d.theme || '—';
+        (themes[th] = themes[th] || { n: 0, ou: [] }).n++;
+        themes[th].ou.push(l.colonne + ' Q' + (k + 1));
+        if (estRedigee(d)) {
+          items.push(carteSynthese({ titre: '<strong>Q' + (k + 1) + '.</strong> ' + forme(d.enonce || d.question),
+            reponse: d.donnee.texte, modele: texteBrut(d.explication || '').replace(/^Réponse modèle\s*:\s*/, ''),
+            el: elementsQuestion(d, c.diag[d.question], r.libs[d.question]), note: n, pts: pts || 1,
+            tentative: l.tentative_id, ref: d.question }));
+        } else {
+          items.push('<div class="synth-ligne" style="grid-template-columns:3rem minmax(0,1fr)"><strong>Q' + (k + 1) + '</strong><div>' +
+            forme(d.enonce || d.question) + '<div style="font-size:.84rem"><span class="el-ko">✗ ' + echappe(texteReponse(d)) +
+            '</span><br><span class="el-ok">✓ ' + echappe(texteAttendu(d)) + '</span></div></div></div>');
+        }
+      });
+      if (items.length) blocs.push('<details class="bloc-auto" data-cle="f' + l.etape_id + '"><summary><strong>' + echappe(l.etape_titre) +
+        '</strong> <span class="muted">· ' + items.length + ' question' + (items.length > 1 ? 's' : '') + ' à reprendre</span></summary>' + items.join('') + '</details>');
+    });
+    var rec = Object.keys(themes).filter(function (t) { return themes[t].n >= 2 && t !== '—'; })
+      .sort(function (a, b2) { return themes[b2].n - themes[a].n; });
+    if (rec.length) {
+      h += '<h3>Thèmes qui reviennent</h3>' + rec.map(function (t) {
+        return '<div class="synth-ligne" style="grid-template-columns:8rem minmax(0,1fr)"><span class="etat attention">' + themes[t].n + ' questions</span>' +
+          '<span>' + echappe(t) + ' <span class="muted" style="font-size:.8rem">(' + themes[t].ou.join(', ') + ')</span></span></div>';
+      }).join('');
+    }
+    h += '<h3>Questions à reprendre</h3>' + (blocs.length ? blocs.join('') : '<p class="muted">Aucune : tout est réussi.</p>');
+    return h;
   }
 
   /* ------------------------------------------------------------------ *
