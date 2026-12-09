@@ -67,6 +67,8 @@ button{font:inherit}
 .confirmation::backdrop{background:rgba(40,20,35,.55)}
 .confirmation h2{margin:0 0 .6rem; font-size:1.2rem; color:var(--prune-fonce)}
 .confirmation p{margin:0 0 1.2rem}
+.brouillon-etat{font-size:.82rem; color:var(--gris-moyen); margin:.6rem 0 0}
+.brouillon-repris{border-left:3px solid var(--ok); background:#EEF5F1; color:var(--ok); padding:.7rem 1rem; margin:0 0 1rem; font-size:.92rem}
 .confirmation .actions{display:flex; flex-wrap:wrap; gap:.7rem; margin:0}
 .btn-clair:hover:not(:disabled){background:var(--prune-clair); border-color:var(--prune)}
 video::cue{background:rgba(31,42,55,.85);color:#fff;font-size:1.05em;line-height:1.35}
@@ -1016,6 +1018,11 @@ textarea:focus{border-color:var(--prune); outline:none; box-shadow:0 0 0 3px var
       }
       bloc('gauche', null);
       synchro();
+      box._reprendre = function (blocs) {
+        box.innerHTML = '';
+        blocs.forEach(function (x) { var t = bloc(x[0], null).querySelector('textarea'); t.value = x[1]; ajuster(t); });
+        synchro();
+      };
     });
   }
   function brancherDialogues(p) {
@@ -1068,6 +1075,11 @@ textarea:focus{border-color:var(--prune); outline:none; box-shadow:0 0 0 3px var
       var r_correcteur = ((etat.courante && etat.courante.regle) || {}).correcteur;
       ligne(0, null);
       synchro();
+      box._reprendre = function (lignes) {
+        box.innerHTML = '';
+        lignes.forEach(function (x) { var t = ligne(+x[0] ? 1 : 0, null).querySelector('textarea'); t.value = x[1]; ajuster(t); });
+        synchro();
+      };
     });
   }
 
@@ -1702,6 +1714,7 @@ textarea:focus{border-color:var(--prune); outline:none; box-shadow:0 0 0 3px var
       return;
     }
 
+    if (estValidee(e.id)) effacerBrouillon(e);
     if (e.regle && e.regle.rendu === 'grille') return void panneauGrille(p, tete, e);
     if (e.type === 'video')      return void panneauVideo(p, tete, e);
     if (e.type === 'qcm')        return void panneauQcm(p, tete, e);
@@ -2300,6 +2313,8 @@ textarea:focus{border-color:var(--prune); outline:none; box-shadow:0 0 0 3px var
       });
     });
 
+    suivreBrouillon(p, e, [], $('#envoyer-grille'));
+
     /* --- remise --- */
     $('#envoyer-grille').addEventListener('click', function () {
       var b = $('#envoyer-grille');
@@ -2344,6 +2359,7 @@ textarea:focus{border-color:var(--prune); outline:none; box-shadow:0 0 0 3px var
           b.disabled = false; b.textContent = 'Envoyer mes réponses';
           return;
         }
+        effacerBrouillon(e);
         afficherResultat(p, tete, premiereLigne(rr.data), [], e);
         rafraichirSeance(false);
       });
@@ -2479,6 +2495,7 @@ textarea:focus{border-color:var(--prune); outline:none; box-shadow:0 0 0 3px var
         brancherOrdre(p);
         brancherAppariement(p);
         brancherTri(p);
+        suivreBrouillon(p, e, qs, $('#envoyer'));
 
         $('#form-qcm').addEventListener('submit', function (ev) {
           ev.preventDefault();
@@ -2571,6 +2588,7 @@ textarea:focus{border-color:var(--prune); outline:none; box-shadow:0 0 0 3px var
               b.disabled = false; b.textContent = 'Envoyer mes réponses';
               return;
             }
+            effacerBrouillon(e);
             afficherResultat(p, tete, premiereLigne(rr.data), qs, e);
             afficherBadges(p, e, premiereLigne(rr.data));
             rafraichirSeance(false);
@@ -2682,6 +2700,14 @@ textarea:focus{border-color:var(--prune); outline:none; box-shadow:0 0 0 3px var
         if (suivant) { choisir(suivant); suivant.focus({ preventScroll: true }); }
       });
       dessiner();
+      bloc._reprendre = function (liens) {
+        Array.prototype.forEach.call(gs, function (g) {
+          var j = liens[g.getAttribute('data-g')];
+          if (j != null) g.setAttribute('data-lien', j); else g.removeAttribute('data-lien');
+        });
+        dessiner();
+        choisir(Array.prototype.filter.call(gs, function (x) { return !x.hasAttribute('data-lien'); })[0] || gs[0]);
+      };
     });
   }
   function brancherOrdre(racine) {
@@ -3147,6 +3173,151 @@ textarea:focus{border-color:var(--prune); outline:none; box-shadow:0 0 0 3px var
     setTimeout(function () { URL.revokeObjectURL(a.href); a.parentNode.removeChild(a); }, 1000);
   }
 
+  /* --- Brouillon automatique (08/12/2026) ---
+     Chaque saisie est gardée dans le navigateur du poste, par stagiaire, séance
+     et étape : un rechargement, un onglet fermé ou une panne ne fait plus perdre
+     le travail. Rien ne part au serveur ; le brouillon s'efface à la remise, et
+     au bout de 7 jours dans tous les cas. Il ne remplace jamais l'envoi. */
+  var BR_PREFIXE = 'tmk-brouillon:', BR_JOURS = 7, brouillon = null;
+  function brCle(e) { return BR_PREFIXE + (etat.stagiaire && etat.stagiaire.id) + ':' + (etat.seance && etat.seance.id) + ':' + e.ref; }
+  function brTous(racine, sel, f) {
+    Array.prototype.forEach.call(racine.querySelectorAll(sel), function (x) {
+      if (!x.closest('.remarque-etape')) f(x);
+    });
+  }
+  function brLire(racine) {
+    var d = { t: {}, c: {}, l: {}, d: {}, a: {}, o: {} };
+    brTous(racine, 'textarea, input, select', function (x) {
+      if (x.classList.contains('dlg-valeur') || x.classList.contains('lt-saisie') || x.classList.contains('dlg-saisie')) return;
+      if (x.type === 'radio' || x.type === 'checkbox') {
+        if (x.checked) (d.c[x.name] = d.c[x.name] || []).push(x.value);
+      } else {
+        var k = brChamp(x);
+        if (k && x.value) d.t[k] = x.value;
+      }
+    });
+    brTous(racine, 'div.lettre[data-ref]', function (b) {
+      d.l[b.getAttribute('data-ref')] = Array.prototype.map.call(b.querySelectorAll('.lt-bloc'), function (x) {
+        return [x.getAttribute('data-pos'), x.querySelector('textarea').value];
+      });
+    });
+    brTous(racine, 'div.dialogue[data-ref]', function (b) {
+      d.d[b.getAttribute('data-ref')] = Array.prototype.map.call(b.querySelectorAll('.dlg-ligne'), function (x) {
+        return [x.getAttribute('data-cote'), x.querySelector('textarea').value];
+      });
+    });
+    brTous(racine, 'div.app[data-app]', function (b) {
+      var m = {};
+      Array.prototype.forEach.call(b.querySelectorAll('.app-g[data-lien]'), function (g) { m[g.getAttribute('data-g')] = g.getAttribute('data-lien'); });
+      d.a[b.getAttribute('data-app')] = m;
+    });
+    brTous(racine, 'ol[data-ordre]', function (b) {
+      d.o[b.getAttribute('data-ordre')] = Array.prototype.map.call(b.children, function (li) { return li.getAttribute('data-i'); });
+    });
+    return d;
+  }
+  function brChamp(x) {
+    return x.hasAttribute('data-trou') ? 'trou:' + x.getAttribute('data-trou') + ':' + x.getAttribute('data-n')
+         : x.name ? 'nom:' + x.name : x.id ? 'id:' + x.id : null;
+  }
+  /* memes(ref) : les propositions n'ont pas changé depuis le brouillon. Sinon les
+     choix, repérés par leur rang, désigneraient autre chose ; les textes, eux,
+     sont toujours repris. */
+  function brReprendre(racine, d, memes) {
+    brTous(racine, 'div.lettre[data-ref]', function (b) {
+      var v = (d.l || {})[b.getAttribute('data-ref')]; if (v && v.length && b._reprendre) b._reprendre(v);
+    });
+    brTous(racine, 'div.dialogue[data-ref]', function (b) {
+      var v = (d.d || {})[b.getAttribute('data-ref')]; if (v && v.length && b._reprendre) b._reprendre(v);
+    });
+    brTous(racine, 'textarea, input, select', function (x) {
+      if (x.classList.contains('dlg-valeur') || x.classList.contains('lt-saisie') || x.classList.contains('dlg-saisie')) return;
+      if (x.type === 'radio' || x.type === 'checkbox') {
+        if (!memes(x.name)) return;
+        x.checked = ((d.c || {})[x.name] || []).indexOf(x.value) >= 0;
+        var carte = x.checked && x.closest('.tri-carte');
+        if (carte) Array.prototype.forEach.call(carte.closest('[data-tri]').querySelectorAll('.tri-col .tri-zone'), function (z) {
+          if (z.getAttribute('data-col') === x.value) z.appendChild(carte);
+        });
+        return;
+      }
+      var v = (d.t || {})[brChamp(x)];
+      if (v == null) return;
+      x.value = v;
+      if (x.classList.contains('pl-saisie')) x.dispatchEvent(new Event('input', { bubbles: true }));
+      else if (x.tagName === 'TEXTAREA') majCompteur(x);
+    });
+    brTous(racine, 'div.app[data-app]', function (b) {
+      var k = b.getAttribute('data-app'), v = (d.a || {})[k]; if (v && memes(k) && b._reprendre) b._reprendre(v);
+    });
+    brTous(racine, 'ol[data-ordre]', function (b) {
+      var k = b.getAttribute('data-ordre'), v = (d.o || {})[k];
+      if (!v || !memes(k)) return;
+      v.forEach(function (i) { var li = b.querySelector('li[data-i="' + i + '"]'); if (li) b.appendChild(li); });
+      rangerOrdre(b);
+    });
+  }
+  function brHeure(ms) { var h = new Date(ms); return h.getHours() + 'h' + ('0' + h.getMinutes()).slice(-2); }
+  function brPurger() {
+    try {
+      Object.keys(localStorage).forEach(function (k) {
+        if (k.indexOf(BR_PREFIXE) !== 0) return;
+        var q = 0; try { q = JSON.parse(localStorage.getItem(k)).quand || 0; } catch (x) {}
+        if (Date.now() - q > BR_JOURS * 86400000) localStorage.removeItem(k);
+      });
+    } catch (x) {}
+  }
+  function effacerBrouillon(e) {
+    if (brouillon && brouillon.ref === e.ref) brouillon = null;
+    try { localStorage.removeItem(brCle(e)); } catch (x) {}
+  }
+  /* À appeler une fois la saisie entièrement branchée. */
+  function suivreBrouillon(p, e, qs, bouton) {
+    brouillon = null;
+    if (APERCU || !bouton) return;
+    brPurger();
+    var sig = {}, cle = brCle(e), garde = null;
+    (qs || []).forEach(function (q) { sig[q.ref] = JSON.stringify(q.propositions || null); });
+    var vide = JSON.stringify(brLire(p));
+    try { garde = JSON.parse(localStorage.getItem(cle) || 'null'); } catch (x) {}
+    var note = document.createElement('p');
+    note.className = 'brouillon-etat';
+    note.textContent = 'Votre saisie est gardée au fur et à mesure sur cet ordinateur, jusqu\'à l\'envoi.';
+    bouton.closest('.actions').insertAdjacentElement('afterend', note);
+    if (garde && garde.d) {
+      try { brReprendre(p, garde.d, function (ref) { return (garde.sig || {})[ref] === sig[ref]; }); } catch (x) {}
+      if (JSON.stringify(brLire(p)) !== vide) {
+        var m = document.createElement('p');
+        m.className = 'brouillon-repris'; m.setAttribute('role', 'status');
+        m.textContent = 'Votre brouillon de ' + brHeure(garde.quand) + ' a été retrouvé. Il n\'est pas encore envoyé : relisez-le, complétez-le, puis envoyez-le.';
+        var ancre = p.querySelector('form') || bouton.closest('.actions');
+        ancre.parentNode.insertBefore(m, ancre);
+      }
+    }
+    brouillon = { ref: e.ref, cle: cle, p: p, bouton: bouton, note: note, vide: vide, sig: sig, dernier: JSON.stringify(brLire(p)) };
+  }
+  function garderBrouillon() {
+    var b = brouillon;
+    if (!b || !document.body.contains(b.bouton)) return;
+    var d = brLire(b.p), j = JSON.stringify(d);
+    if (j === b.dernier) return;
+    try {
+      if (j === b.vide) localStorage.removeItem(b.cle);
+      else localStorage.setItem(b.cle, JSON.stringify({ quand: Date.now(), sig: b.sig, d: d }));
+      b.dernier = j;
+      b.note.textContent = 'Brouillon gardé sur cet ordinateur à ' + brHeure(Date.now()) + '. Il n\'est pas encore envoyé.';
+    } catch (x) {
+      b.note.textContent = 'Attention : ce navigateur ne garde pas le brouillon. Ne rechargez pas la page avant l\'envoi.';
+    }
+  }
+  ['input', 'change', 'click', 'keyup', 'pointerup'].forEach(function (type) {
+    document.addEventListener(type, function (ev) {
+      if (!brouillon || !brouillon.p.contains(ev.target)) return;
+      if (type === 'input' || type === 'change') garderBrouillon(); else setTimeout(garderBrouillon, 0);
+    });
+  });
+  window.addEventListener('pagehide', garderBrouillon);
+
   /* --- Confirmation avant remise (08/12/2026) ---
      Une seule tentative est possible : un clic ou une touche malheureuse ne
      doit pas suffire à remettre la copie. « Continuer ma copie » a le focus :
@@ -3192,6 +3363,7 @@ textarea:focus{border-color:var(--prune); outline:none; box-shadow:0 0 0 3px var
       '<div class="actions"><button class="btn" id="envoyer-cas">Envoyer mon travail</button>' +
       '<span class="muted" style="font-size:.85rem">Un seul envoi est possible.</span></div>';
     initCompteurs(p);
+    suivreBrouillon(p, e, [], $('#envoyer-cas'));
     $('#envoyer-cas').addEventListener('click', function () {
       var b = $('#envoyer-cas'), txt = $('#cas').value.trim();
       if (!txt) { alerte(p, 'Votre réponse est vide.'); return; }
@@ -3202,6 +3374,7 @@ textarea:focus{border-color:var(--prune); outline:none; box-shadow:0 0 0 3px var
         p_reponses: {}, p_texte_libre: txt
       }).then(function (r) {
         if (r.error) { alerte(p, r.error.message); b.disabled = false; b.textContent = 'Envoyer mon travail'; return; }
+        effacerBrouillon(e);
         rafraichirSeance(false).then(function () { enchainer(e); });
       });
       }, function () {});
