@@ -2118,6 +2118,26 @@ table.books td.act{text-align:right}
            (d.attendu && (d.attendu.correction === 'formateur' || d.attendu.correction === 'elements'));
   }
   function nombre(x) { return String(Math.round(Number(x) * 100) / 100).replace('.', ','); }
+  /* Gras et italique des énoncés et corrigés (09/12/2026), comme sur le portail :
+     **mot**, <b>, <strong>, <i>, <em>. Le texte est échappé d'abord. */
+  function forme(t) {
+    return echappe(t)
+      .replace(/\*\*(?=\S)([^*]+?)\*\*/g, '<strong style="text-decoration:underline">$1</strong>')
+      .replace(/&lt;(b|strong)&gt;([\s\S]*?)&lt;\/\1&gt;/gi, '<strong>$2</strong>')
+      .replace(/&lt;(i|em)&gt;([\s\S]*?)&lt;\/\1&gt;/gi, '<em>$2</em>');
+  }
+  /* Même texte sans aucune marque, pour le PDF. */
+  function sansMarque(t) {
+    return String(t == null ? '' : t).replace(/\*\*(?=\S)([^*]+?)\*\*/g, '$1').replace(/<\/?(b|strong|i|em)>/gi, '');
+  }
+  /* Un corrigé qui commence par « < » est du HTML de mise en forme : on en garde le texte. */
+  function texteBrut(t) {
+    t = String(t == null ? '' : t);
+    if (!/^\s*</.test(t)) return t;
+    var d = new DOMParser().parseFromString(t.replace(/<br\s*\/?>/gi, '\n')
+      .replace(/<\/(div|p|li|h4|h5|tr)>/gi, '</$1>\n'), 'text/html');
+    return d.body.textContent.replace(/[ \t]+/g, ' ').replace(/\n\s*\n+/g, '\n').trim();
+  }
   function texteReponse(d) {
     var v = d.donnee;
     if (v == null) return '—';
@@ -2237,7 +2257,7 @@ table.books td.act{text-align:right}
         aCorriger++;
         etatH = '<span class="etat neutre">à corriger</span>'; pointsH = '— / ' + nombre(pts);
       }
-      h += '<tr><td><strong>' + (i + 1) + '.</strong> ' + echappe(d.enonce || d.question) + '</td>' +
+      h += '<tr><td><strong>' + (i + 1) + '.</strong> ' + forme(d.enonce || d.question) + '</td>' +
            '<td style="white-space:pre-line">' + (lettreHtml(texteReponse(d)) || echappe(texteReponse(d))) + '</td>' +
            '<td>' + echappe(texteAttendu(d)) + '</td>' +
            '<td>' + etatH + '</td><td style="white-space:nowrap">' + pointsH + '</td></tr>';
@@ -2254,9 +2274,9 @@ table.books td.act{text-align:right}
           }).join('\n')) + '</p>';
       }
       if (d.explication && (d.fautes != null || (d.attendu && d.attendu.correction))) {
-        var ex = String(d.explication).replace(/^Texte de référence \([^)]*\)\s*:\s*/, '');
+        var ex = texteBrut(d.explication).replace(/^Texte de référence \([^)]*\)\s*:\s*/, '');
         corrigeRemis += '<p style="margin:.2rem 0"><strong>' + (d.fautes != null ? 'Texte de référence' : 'Réponse modèle remise au stagiaire') +
-          '</strong></p><p style="white-space:pre-line;margin:0">' + echappe(ex.replace(/^Réponse modèle\s*:\s*/, '')) + '</p>';
+          '</strong></p><p style="white-space:pre-line;margin:0">' + forme(ex.replace(/^Réponse modèle\s*:\s*/, '')) + '</p>';
       }
       if (corrigeRemis) {
         h += '<tr class="ligne-correction"><td colspan="5"><details><summary>Voir le corrigé remis au stagiaire</summary>' +
@@ -3059,7 +3079,7 @@ table.books td.act{text-align:right}
           else if (d.juste === true) { corr = 'Juste'; note = nombre(pts) + ' / ' + nombre(pts); }
           else if (d.juste === false) { corr = 'Faux — attendu : ' + texteAttendu(d); note = '0 / ' + nombre(pts); }
           else { corr = 'Non corrigée'; note = '— / ' + nombre(pts); }
-          return [String(i + 1), pdfTexte(d.enonce || d.question, 400), pdfTexte(texteReponse(d), 2500),
+          return [String(i + 1), pdfTexte(sansMarque(d.enonce || d.question), 400), pdfTexte(texteReponse(d), 2500),
                   pdfTexte(corr, 300), note, pdfTexte(rc ? rc.motif : '', 600)];
         });
         yy = table({ startY: yy + 9, head: [['N°', 'Question', 'Réponse du stagiaire', 'Correction', 'Points', 'Commentaire du formateur']],
