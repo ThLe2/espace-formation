@@ -457,6 +457,14 @@ textarea:focus{border-color:var(--prune); outline:none; box-shadow:0 0 0 3px var
     .fiche-obj .corr-note-title{font-size: 10px; font-weight: 700; color: #8a6a1a; text-transform: uppercase; letter-spacing: .07em; margin-bottom: 4px;}
     .fiche-obj .corr-note strong{color: #5a1a7a;}
 
+    .plein-ecran { position: fixed; inset: 0; z-index: 10000; background: #fff; display: flex; flex-direction: column; }
+    .plein-ecran-barre { display: flex; align-items: center; gap: 1rem; padding: .5rem 1rem;
+                         background: var(--prune, #5E1349); color: #fff; flex: 0 0 auto; }
+    .plein-ecran-barre .btn { background: #fff; color: var(--prune, #5E1349); border: 0; }
+    .plein-ecran-titre { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .plein-ecran iframe { flex: 1 1 auto; width: 100%; border: 0; }
+    body.sans-defilement { overflow: hidden; }
+
     .facultative { display: inline-block; margin-left: .45rem; padding: .05rem .4rem;
                    font-size: .68rem; font-weight: 600; letter-spacing: .04em;
                    text-transform: none; color: var(--gris-moyen, #8A7A85);
@@ -1117,6 +1125,39 @@ textarea:focus{border-color:var(--prune); outline:none; box-shadow:0 0 0 3px var
     var d = new Date(), z = function (n) { return (n < 10 ? '0' : '') + n; };
     return d.getFullYear() + '-' + z(d.getMonth() + 1) + '-' + z(d.getDate());
   }
+  /* Plein écran (10/12/2026) : le document s'ouvre par-dessus le portail, avec un
+     bouton « Revenir au parcours » toujours visible (et la touche Échap), au lieu
+     d'un nouvel onglet sans retour. Le lien garde son href : un clic molette ou
+     Ctrl+clic ouvre toujours un onglet. */
+  function fermerPleinEcran() {
+    var o = document.getElementById('plein-ecran');
+    if (o) o.parentNode.removeChild(o);
+    document.body.classList.remove('sans-defilement');
+    document.removeEventListener('keydown', touchePleinEcran);
+  }
+  function touchePleinEcran(ev) { if (ev.key === 'Escape') fermerPleinEcran(); }
+  function ouvrirPleinEcran(url, titre) {
+    fermerPleinEcran();
+    var o = document.createElement('div');
+    o.id = 'plein-ecran'; o.className = 'plein-ecran';
+    o.setAttribute('role', 'dialog'); o.setAttribute('aria-modal', 'true');
+    o.innerHTML = '<div class="plein-ecran-barre"><button type="button" class="btn" id="plein-ecran-retour">← Revenir au parcours</button>' +
+      '<span class="plein-ecran-titre">' + echappe(titre || '') + '</span></div>' +
+      '<iframe src="' + echappe(url) + '" title="' + echappe(titre || 'Document') + '"></iframe>';
+    document.body.appendChild(o);
+    document.body.classList.add('sans-defilement');
+    document.getElementById('plein-ecran-retour').addEventListener('click', fermerPleinEcran);
+    document.addEventListener('keydown', touchePleinEcran);
+    document.getElementById('plein-ecran-retour').focus();
+  }
+  document.addEventListener('click', function (ev) {
+    var a = ev.target.closest && ev.target.closest('a[data-plein-ecran]');
+    if (!a || ev.ctrlKey || ev.metaKey || ev.shiftKey || ev.button === 1) return;
+    ev.preventDefault();
+    ouvrirPleinEcran(a.getAttribute('data-plein-ecran'),
+      (etat && etat.courante && etat.courante.titre) || a.textContent);
+  });
+
   function libelleType(t) {
     return ({ video:'Capsule vidéo', lecture:'Lecture', document:'Document',
               exercice:'Exercice', qcm:'Questionnaire', cas_pratique:'Cas pratique' })[t] || t;
@@ -1482,7 +1523,7 @@ textarea:focus{border-color:var(--prune); outline:none; box-shadow:0 0 0 3px var
            ' role="listitem">' +
            '<span class="puce" aria-hidden="true">' + (estValidee(e.id) ? '✓' : (i + 1)) + '</span>' +
            '<span class="etape-type">' + libelleType(e.type) +
-           (e.bloquante === false ? '<span class="facultative">facultative</span>' : '') + '</span>' +
+           (e.regle && e.regle.etiquette ? '<span class="facultative">' + echappe(e.regle.etiquette) + '</span>' : '') + '</span>' +
            '<div class="etape-titre">' + echappe(e.titre) + '</div>' +
            (cliquable ? '' : '<span class="sr">Étape verrouillée</span>') +
            '</li>';
@@ -1530,7 +1571,7 @@ textarea:focus{border-color:var(--prune); outline:none; box-shadow:0 0 0 3px var
     var d = document.createElement('aside');
     d.id = 'dossier'; d.className = 'dossier'; d.setAttribute('aria-label', 'Votre dossier');
     d.innerHTML = '<div class="dossier-tete"><strong>Votre dossier</strong><span>' +
-      '<a href="' + echappe(url) + '" target="_blank" rel="noopener">Plein écran</a>' +
+      '<a href="' + echappe(url) + '" target="_blank" rel="noopener" data-plein-ecran="' + echappe(url) + '">Plein écran</a>' +
       '<button type="button" id="dossier-masquer">Masquer</button></span></div>' +
       '<iframe src="' + echappe(url) + '" title="Votre dossier"></iframe>';
     var b = document.createElement('button');
@@ -1891,12 +1932,12 @@ textarea:focus{border-color:var(--prune); outline:none; box-shadow:0 0 0 3px var
     if (INTEGRER_HTML && /\.html?(\?|#|$)/i.test(url)) {
       return '<div class="doc-cadre"><iframe src="' + echappe(url) + '" title="' +
              echappe(titre || 'Document') + '"></iframe></div>' +
-             '<p class="doc-liens"><a href="' + echappe(url) + '" target="_blank" rel="noopener" id="ouvrir">Ouvrir en plein écran</a></p>';
+             '<p class="doc-liens"><a href="' + echappe(url) + '" target="_blank" rel="noopener" id="ouvrir" data-plein-ecran="' + echappe(url) + '">Ouvrir en plein écran</a></p>';
     }
     if (/\.pdf(\?|$)/i.test(url)) {
       return '<div class="doc-cadre"><iframe src="' + echappe(url) + '#view=FitH" title="' +
              echappe(titre || 'Document') + '"></iframe></div>' +
-             '<p class="doc-liens"><a href="' + echappe(url) + '" target="_blank" rel="noopener" id="ouvrir">Ouvrir en plein écran</a>' +
+             '<p class="doc-liens"><a href="' + echappe(url) + '" target="_blank" rel="noopener" id="ouvrir" data-plein-ecran="' + echappe(url) + '#view=FitH">Ouvrir en plein écran</a>' +
              ' · <a href="' + echappe(url) + '" download>Télécharger</a></p>';
     }
     return '<p><a href="' + echappe(url) + '" target="_blank" rel="noopener" id="ouvrir">Ouvrir le document</a></p>';
@@ -1931,7 +1972,8 @@ textarea:focus{border-color:var(--prune); outline:none; box-shadow:0 0 0 3px var
     p.innerHTML = tete + blocDocument(e.media_url, e.titre) +
       '<p class="muted" id="consigne">' +
       (facultative
-        ? 'Cette étape est facultative : consultez-la si vous le souhaitez, ou passez à la suivante.'
+        ? ((e.regle && e.regle.etiquette) ? echappe(e.regle.etiquette) + ' : utilisez-le si vous le souhaitez, ou passez à la suite.'
+                                          : 'Consultez ce contenu si vous le souhaitez, ou passez à la suite.')
         : (estPdf ? 'Prenez connaissance du document ci-dessus.'
                   : 'Ouvrez le document pour pouvoir valider cette étape.')) + '</p>' +
       '<div class="actions"><button class="btn" id="valider" disabled>J\'ai terminé cette étape</button>' +
@@ -1946,7 +1988,7 @@ textarea:focus{border-color:var(--prune); outline:none; box-shadow:0 0 0 3px var
       tic = setInterval(function () {
         reste--;
         if (reste > 0) {
-          consigne.textContent = (facultative ? 'Étape facultative. ' : '')
+          consigne.textContent = ''
             + 'La validation s\'activera dans '
             + reste + ' seconde' + (reste > 1 ? 's' : '') + '.';
         } else {
