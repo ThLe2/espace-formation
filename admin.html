@@ -108,6 +108,12 @@ tr.sorti td{color:var(--gris-moyen)}
 .etat.attention{background:var(--or-clair);color:#8a6d1f}
 .etat.alerte{background:var(--rouge-clair);color:var(--rouge)}
 .etat.neutre{background:var(--fond);color:var(--gris-moyen)}
+/* Personnel (10/12/2026) : compte désactivé grisé, actions alignées, édition sur place. */
+tr.perso-inactif td{color:var(--gris-moyen)}
+td.perso-actions{white-space:nowrap}
+td.perso-actions .btn-mini{margin-left:.3rem}
+.perso-edition{padding:.4rem 0}
+.perso-edition .actions{display:flex;gap:.5rem;align-items:center;margin-top:.6rem}
 .message{padding:.6rem .8rem;border-radius:7px;font-size:.9rem;margin-top:.8rem}
 .message.err{background:var(--rouge-clair);color:var(--rouge);border-left:4px solid var(--rouge)}
 .message.ok{background:var(--prune-clair);color:var(--prune-fonce);border-left:4px solid var(--prune)}
@@ -4441,31 +4447,111 @@ table.books td.act{text-align:right}
       }).catch(function (e) { alerte('#msg-questions', e.message); });
   }
 
+  /* Liste du personnel (10/12/2026) : chaque ligne se modifie sur place
+     (nom, prénom, adresse de connexion, rôle) et se désactive ou se
+     réactive. Rien n'est jamais supprimé : un compte désactivé ne peut plus
+     se connecter ni être choisi pour une séance, mais ses séances et ses
+     corrections restent à son nom. Les règles (gestionnaires seulement,
+     rôle admin réservé à l'administrateur, pas d'action sur soi-même) sont
+     tenues par la base : lms.modifier_personnel, lms.activer_personnel. */
+  var ROLES_PERSONNEL = { formateur: 'Formateur', gestionnaire: 'Gestionnaire', admin: 'Administrateur' };
   function chargerPersonnel() {
-    return lire('lms', 'formateurs?select=id,nom,prenom,email,role,actif,user_id&order=nom')
+    return lire('lms', 'formateurs?select=id,nom,prenom,email,role,actif,user_id&order=actif.desc,nom')
       .then(function (d) {
         PERSONNEL = d || [];
         remplirFormateurs(PERSONNEL);
-        var h = '<table><tr><th>Nom</th><th>Adresse</th><th>Rôle</th><th>Compte lié</th><th></th></tr>';
+        var h = '<table><tr><th>Nom</th><th>Adresse de connexion</th><th>Rôle</th><th>État</th><th></th></tr>';
         PERSONNEL.forEach(function (f) {
-          h += '<tr><td>' + echappe(f.nom) + ' ' + echappe(f.prenom) + '</td>' +
+          var soi = moi && moi.id === f.id;
+          h += '<tr data-perso="' + echappe(f.id) + '"' + (f.actif ? '' : ' class="perso-inactif"') + '>' +
+               '<td>' + echappe(f.nom) + ' ' + echappe(f.prenom) + (soi ? ' <span class="muted">(vous)</span>' : '') + '</td>' +
                '<td>' + echappe(f.email || '—') + '</td>' +
-               '<td>' + echappe(f.role) + '</td>' +
-               '<td>' + (f.user_id ? '<span class="etat ok">oui</span>'
-                                   : '<span class="etat alerte">non</span>') + '</td>' +
-               '<td>' + (f.user_id && f.email
-                 ? '<button class="btn-mini" data-mdp="' + echappe(f.email) + '">Nouveau mot de passe</button>'
-                 : '') + '</td></tr>';
+               '<td>' + echappe(ROLES_PERSONNEL[f.role] || f.role) + '</td>' +
+               '<td>' + (!f.actif ? '<span class="etat neutre">désactivé</span>'
+                        : f.user_id ? '<span class="etat ok">actif</span>'
+                        : '<span class="etat alerte">sans compte</span>') + '</td>' +
+               '<td class="perso-actions">' +
+                 '<button class="btn-mini" data-perso-modifier="' + echappe(f.id) + '">Modifier</button>' +
+                 (f.actif && f.user_id && f.email
+                   ? '<button class="btn-mini" data-mdp="' + echappe(f.email) + '">Nouveau mot de passe</button>' : '') +
+                 (soi ? '' : '<button class="btn-mini" data-perso-actif="' + (f.actif ? 'non' : 'oui') + '" data-id="' + echappe(f.id) + '">' +
+                             (f.actif ? 'Désactiver' : 'Réactiver') + '</button>') +
+               '</td></tr>';
         });
         $('#liste-personnel').innerHTML = PERSONNEL.length ? h + '</table>'
           : '<p class="muted">Aucun membre du personnel enregistré.</p>';
         Array.prototype.forEach.call(document.querySelectorAll('#liste-personnel [data-mdp]'), function (bt) {
           bt.addEventListener('click', function () { nouveauMotDePasse(bt.getAttribute('data-mdp')); });
         });
+        Array.prototype.forEach.call(document.querySelectorAll('#liste-personnel [data-perso-modifier]'), function (bt) {
+          bt.addEventListener('click', function () { ouvrirModifPersonnel(bt.getAttribute('data-perso-modifier')); });
+        });
+        Array.prototype.forEach.call(document.querySelectorAll('#liste-personnel [data-perso-actif]'), function (bt) {
+          bt.addEventListener('click', function () {
+            basculerPersonnel(bt.getAttribute('data-id'), bt.getAttribute('data-perso-actif') === 'oui');
+          });
+        });
       })
       .catch(function (e) {
         $('#liste-personnel').innerHTML = '<div class="message err">' + echappe(e.message) + '</div>';
       });
+  }
+
+  /* La ligne laisse place à un petit formulaire ; « Annuler » recharge la liste. */
+  function ouvrirModifPersonnel(id) {
+    var f = PERSONNEL.filter(function (x) { return x.id === id; })[0];
+    var tr = document.querySelector('#liste-personnel tr[data-perso="' + id + '"]');
+    if (!f || !tr) return;
+    var soi = moi && moi.id === f.id;
+    var roles = Object.keys(ROLES_PERSONNEL).map(function (r) {
+      return '<option value="' + r + '"' + (r === f.role ? ' selected' : '') + '>' + ROLES_PERSONNEL[r] + '</option>';
+    }).join('');
+    tr.innerHTML = '<td colspan="5"><div class="perso-edition">' +
+      '<div class="grille">' +
+        '<div><label>Nom</label><input data-champ="nom" value="' + echappe(f.nom || '') + '"></div>' +
+        '<div><label>Prénom</label><input data-champ="prenom" value="' + echappe(f.prenom || '') + '"></div>' +
+        '<div style="grid-column:span 2"><label>Adresse de connexion</label><input type="email" data-champ="email" value="' + echappe(f.email || '') + '"></div>' +
+        '<div><label>Rôle</label><select data-champ="role"' + (soi ? ' disabled title="Vous ne pouvez pas changer votre propre rôle."' : '') + '>' + roles + '</select></div>' +
+      '</div>' +
+      '<p class="muted" style="font-size:.85rem;margin:.5rem 0 0">Changer l\'adresse change l\'identifiant de connexion ; le mot de passe reste le même.</p>' +
+      '<div class="actions"><button class="btn" data-perso-enregistrer>Enregistrer</button>' +
+      '<button class="btn-mini" data-perso-annuler>Annuler</button></div></div></td>';
+    var champ = function (n) { return tr.querySelector('[data-champ="' + n + '"]'); };
+    champ('nom').focus();
+    tr.querySelector('[data-perso-annuler]').addEventListener('click', function () { chargerPersonnel(); });
+    tr.querySelector('[data-perso-enregistrer]').addEventListener('click', function () {
+      var b = this; b.disabled = true; b.textContent = 'Enregistrement…';
+      appeler('lms', 'modifier_personnel', {
+        p_id: f.id, p_nom: champ('nom').value, p_prenom: champ('prenom').value,
+        p_email: champ('email').value, p_role: champ('role').value
+      }).then(function (msg) {
+        alerte('#msg-personnel', msg || 'Fiche mise à jour.', 'ok');
+        $('#resultat-personnel').innerHTML = '';
+        return chargerPersonnel();
+      }).catch(function (e) {
+        alerte('#msg-personnel', e.message);
+        b.disabled = false; b.textContent = 'Enregistrer';
+      }).then(function () { $('#msg-personnel').scrollIntoView({ behavior: 'smooth', block: 'center' }); });
+    });
+  }
+
+  function basculerPersonnel(id, actif) {
+    var f = PERSONNEL.filter(function (x) { return x.id === id; })[0];
+    if (!f) return;
+    var qui = f.prenom + ' ' + f.nom;
+    var question = actif
+      ? 'Réactiver le compte de ' + qui + ' ?\n\nIl pourra de nouveau se connecter, avec son mot de passe actuel.'
+      : 'Désactiver le compte de ' + qui + ' ?\n\nIl ne pourra plus se connecter ni être choisi pour une séance. ' +
+        'Ses séances passées et ses corrections restent à son nom. Vous pourrez le réactiver à tout moment.';
+    if (!window.confirm(question)) return;
+    appeler('lms', 'activer_personnel', { p_id: id, p_actif: actif })
+      .then(function (msg) {
+        alerte('#msg-personnel', msg || (actif ? 'Compte réactivé.' : 'Compte désactivé.'), 'ok');
+        $('#resultat-personnel').innerHTML = '';
+        return chargerPersonnel();
+      })
+      .catch(function (e) { alerte('#msg-personnel', e.message); })
+      .then(function () { $('#msg-personnel').scrollIntoView({ behavior: 'smooth', block: 'center' }); });
   }
 
   function enroler() {
