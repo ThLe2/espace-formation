@@ -181,6 +181,9 @@ main{max-width:62rem; margin:0 auto; padding:2.5rem 1.5rem 5rem}
 }
 .panneau h2{font-size:1.35rem; margin-bottom:.15rem}
 .panneau-tete{border-bottom:1px solid var(--trame); padding-bottom:1.25rem; margin-bottom:1.5rem}
+.panneau-tete .tete-ligne{display:flex; align-items:baseline; justify-content:space-between; gap:1rem; flex-wrap:wrap}
+.panneau-tete .tete-ligne h2{margin:0}
+.panneau-tete .pe-titre{font-size:.9rem; font-weight:600; color:var(--prune); white-space:nowrap}
 .actions{margin-top:1.75rem; display:flex; gap:.75rem; flex-wrap:wrap; align-items:center}
 
 /* ---------- Enchaînement automatique vers l'étape suivante ---------- */
@@ -1763,6 +1766,17 @@ textarea:focus{border-color:var(--prune); outline:none; box-shadow:0 0 0 3px var
     if (!estOuverte(e)) {
       p.innerHTML = tete + '<p class="muted">Terminez d\'abord l\'étape précédente pour ouvrir celle-ci.</p>';
       return;
+    }
+
+    /* 10/12/2026 : à côté du titre, un lien vers le plein écran pour les
+       documents affichés dans la page (demande TMK : meilleure visibilité).
+       Posé seulement une fois l'étape ouverte. */
+    if ((e.type === 'lecture' || e.type === 'document') && e.media_url && estIntegre(e.media_url)) {
+      var urlPe = e.media_url + (/\.pdf(\?|$)/i.test(e.media_url) ? '#view=FitH' : '');
+      tete = '<div class="panneau-tete"><p class="eyebrow">' + libelleType(e.type) + '</p>' +
+             '<div class="tete-ligne"><h2>' + echappe(e.titre) + '</h2>' +
+             '<a class="pe-titre" href="' + echappe(e.media_url) + '" target="_blank" rel="noopener" data-plein-ecran="' + echappe(urlPe) + '">' +
+             '⤢ Ouvrir en plein écran pour une meilleure visibilité</a></div></div>';
     }
 
     if (estValidee(e.id)) effacerBrouillon(e);
