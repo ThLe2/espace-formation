@@ -1924,12 +1924,18 @@ textarea:focus{border-color:var(--prune); outline:none; box-shadow:0 0 0 3px var
      elles aussi dans le portail : le stagiaire ne quitte plus le parcours.
      Mettre false pour revenir au lien « Ouvrir le document ». */
   var INTEGRER_HTML = true;
+  /* 10/12/2026 : une adresse qui finit par « / » (dossier GitHub Pages servi
+     par son index.html) est une page HTML comme une autre : elle s'intègre
+     aussi dans la page, avec « Ouvrir en plein écran » et son bouton retour. */
+  function estPageHtml(url) {
+    return /\.html?(\?|#|$)/i.test(url || '') || /\/(\?|#|$)/.test(url || '');
+  }
   function estIntegre(url) {
-    return /\.pdf(\?|#|$)/i.test(url || '') || (INTEGRER_HTML && /\.html?(\?|#|$)/i.test(url || ''));
+    return /\.pdf(\?|#|$)/i.test(url || '') || (INTEGRER_HTML && estPageHtml(url));
   }
   function blocDocument(url, titre) {
     if (!url) return '';
-    if (INTEGRER_HTML && /\.html?(\?|#|$)/i.test(url)) {
+    if (INTEGRER_HTML && estPageHtml(url)) {
       return '<div class="doc-cadre"><iframe src="' + echappe(url) + '" title="' +
              echappe(titre || 'Document') + '"></iframe></div>' +
              '<p class="doc-liens"><a href="' + echappe(url) + '" target="_blank" rel="noopener" id="ouvrir" data-plein-ecran="' + echappe(url) + '">Ouvrir en plein écran</a></p>';
