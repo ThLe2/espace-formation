@@ -752,7 +752,9 @@ table.books td.act{text-align:right}
     return Promise.all([
       lire('lms', 'v_seances?select=*'),
       lire('lms', 'sessions?select=id,formateur_id')
-    ]).then(function (r) { return calculerMes(r[0], r[1]); });
+    ]).then(function (r) {
+      return calculerMes((r[0] || []).filter(function (s) { return s.groupes; }), r[1]);
+    });
   }
   /* Une copie appartient à une de mes séances si l'intitulé et la date
      correspondent. Faute de correspondance, elle n'est pas montrée. */
@@ -1134,7 +1136,9 @@ table.books td.act{text-align:right}
       lire('lms', 'formateurs?select=id,nom,prenom'),
       lire('lms', 'sessions_stagiaires?select=session_id,stagiaire_id').catch(function () { return []; })
     ]).then(function (r) {
-      SEANCES = r[0] || [];
+      /* Une séance détachée de tout groupe n'est plus montrée : elle reste
+         en base (copies et connexions conservées) mais n'encombre plus l'écran. */
+      SEANCES = (r[0] || []).filter(function (s) { return s.groupes; });
       CIBLES = {};
       (r[3] || []).forEach(function (c) { (CIBLES[c.session_id] = CIBLES[c.session_id] || []).push(c.stagiaire_id); });
       if (modeFormateur()) SEANCES = calculerMes(SEANCES, r[1]).seances;
