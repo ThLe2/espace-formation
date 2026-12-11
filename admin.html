@@ -534,7 +534,7 @@ table.books td.act{text-align:right}
           <div><label for="cp-seance">Séance</label><select id="cp-seance"></select></div>
           <div><label for="cp-stagiaire">Stagiaire</label><select id="cp-stagiaire"></select></div>
           <div style="grid-column:span 2"><label for="cp-filtre">Filtrer</label>
-            <input id="cp-filtre" placeholder="Évaluation, nom…"></div>
+            <input id="cp-filtre" type="search" name="filtre-copies" autocomplete="off" placeholder="Évaluation, nom…"></div>
           <div><label>&nbsp;</label><button class="btn-mini" id="btn-recharger-copies"
             style="padding:.5rem .8rem">Recharger</button></div>
         </div>
@@ -550,12 +550,12 @@ table.books td.act{text-align:right}
         <div id="annotations-existantes"></div>
         <div class="grille">
           <div style="grid-column:span 3"><label for="an-commentaire">Commentaire sur l'ensemble de la copie</label>
-            <input id="an-commentaire" maxlength="1000" placeholder="Points forts, axes de progrès…"></div>
+            <input id="an-commentaire" autocomplete="off" maxlength="1000" placeholder="Points forts, axes de progrès…"></div>
         </div>
         <div class="actions">
           <button class="btn" id="btn-annoter">Enregistrer le commentaire</button>
           <button class="btn btn-secondaire" id="btn-fermer-copie">Fermer</button>
-          <span class="muted">Chaque commentaire s'ajoute, il ne remplace rien.</span>
+          <span class="muted">Chaque commentaire s'ajoute, il ne remplace rien. Il reste interne : visible par l'équipe pédagogique et repris dans le relevé PDF, jamais montré au stagiaire.</span>
         </div>
       </div>
     </section>
@@ -649,7 +649,7 @@ table.books td.act{text-align:right}
           <div><label for="rq-da">Module</label>
             <select id="rq-da"><option value="">Tous les modules</option></select></div>
           <div style="grid-column:span 2"><label for="rq-filtre">Filtrer</label>
-            <input id="rq-filtre" placeholder="Stagiaire, étape, mot de la remarque…"></div>
+            <input id="rq-filtre" type="search" name="filtre-remarques" autocomplete="off" placeholder="Stagiaire, étape, mot de la remarque…"></div>
         </div>
         <div id="msg-remarques"></div>
         <div id="liste-remarques"></div>
