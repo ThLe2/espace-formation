@@ -1146,8 +1146,9 @@ table.books td.act{text-align:right}
                    modele: modele, alertes: [] };
         var sm = similitude(trigrammes(d.donnee.texte), trigrammes(modele));
         if (sm >= 0.5) it.alertes.push('Très proche de la réponse modèle (' + Math.round(sm * 100) + ' % des tournures)');
+        it.evalue = !!r.evalue;
         if (rc && !/^Pré-diagnostic automatique/.test(rc.motif || '')) it.statut = 'fait';
-        else if (note == null || it.alertes.length) it.statut = 'doute';
+        else if (note == null || it.alertes.length || it.evalue) it.statut = 'doute';
         else {
           var p = note / pts;
           it.statut = p <= ZONE_DOUTE_BAS || p >= ZONE_DOUTE_HAUT ? 'sur' : 'doute';
@@ -1313,9 +1314,7 @@ table.books td.act{text-align:right}
     z.innerHTML = '<p class="muted">Calcul des propositions…</p>';
     chargerBilan().then(function () {
       var lignes = pivoter().lignes.filter(function (l) { return BILAN.parStag[l.id]; });
-      z.innerHTML = '<div id="j-msg"></div><p class="muted" style="font-size:.84rem">Notes proposées à partir du LMS : /8 = étapes du parcours validées (et exercices notés), ' +
-        'moins une pénalité pour les copies bouclées trop vite ; /12 = 60 % évaluation finale + 40 % moyenne des QCM. ' +
-        'Ajustez si besoin puis validez : seul ce qui est validé est enregistré.</p>' +
+      z.innerHTML = '<div id="j-msg"></div><p class="muted" style="font-size:.84rem">' + TEXTE_REGLES_BILAN + '</p>' +
         '<div class="matrice">' + ENTETE_BILAN + lignes.map(function (l) { return ligneBilan(BILAN.parStag[l.id], l.nom + ' ' + l.prenom); }).join('') + '</table></div>' +
         '<div class="actions"><button class="btn" data-btout>Tout valider</button>' +
         '<button class="btn btn-secondaire" id="j-pdf">Relevé PDF du groupe</button>' +
@@ -3755,11 +3754,7 @@ table.books td.act{text-align:right}
 
   /* ------------------------------------------------------------------ *
    * Bilan de fin de DA (09/12/2026), tous DA
-   * /8 distanciel = part des étapes du parcours validées (et réussite aux
-   *   exercices notés s'il y en a : moitié-moitié), moins jusqu'à 50 % si des
-   *   copies ont été bouclées en moins de 30 % du temps médian du groupe.
-   * /12 acquisitions = 60 % évaluation finale + 40 % moyenne des QCM ;
-   *   sans évaluation finale, les QCM seuls.
+   * Règles revues le 12/12/2026 : voir propositionBilan ci-dessous.
    * Notes, commentaire et axes sont proposés puis validés par le formateur
    * (eval.enregistrer_bilan) ; les indicateurs viennent de eval.bilan_da.
    * ------------------------------------------------------------------ */
@@ -3771,51 +3766,108 @@ table.books td.act{text-align:right}
     if (m === 60) { h++; m = 0; }
     return h ? h + ' h ' + (m < 10 ? '0' : '') + m : m + ' min';
   }
+  /* Règles du 12/12/2026, calées sur la grille de Caroline Goliot (GRC 2) :
+     /8  = 6 pour un parcours complet et sérieux (étapes validées et réussite
+           aux exercices), moins la pénalité des copies bouclées trop vite et
+           0,5 pt pour plus de 3 h sans activité dans la journée, 0,5 pt de plus
+           si le parcours est ensuite rattrapé d'un trait ; au-delà de 6, c'est le
+           formateur qui décide ;
+     /12 = quiz de connaissances /4 + écrit évalué (cas pratique) /8, avec les
+           notes revues par le formateur ; une évaluation non remise compte 0 ;
+     commentaire = les faits seulement (quiz, DA inachevé, interruption,
+           rapidité, non-remise, indices d'IA) ; le qualitatif reste au formateur ;
+     stagiaire absent : rien n'est proposé. */
   function propositionBilan(b, medTemps) {
+    var x = b.x || {};
+    if (x.absent) return { n8: null, n12: null, commentaire: 'Absent.', axes: '' };
     var part = b.parcours_total ? b.parcours_valides / b.parcours_total : (b.nb_etapes ? b.nb_remises / b.nb_etapes : 0);
     var exo = b.exo_pct == null ? null : Number(b.exo_pct) / 100;
     var base = exo == null ? part : (part + exo) / 2;
     var r = b.copies_notees ? b.copies_rapides / b.copies_notees : 0;
-    var n8 = quart(8 * base * (1 - 0.5 * r));
-    var ev = b.eval_pct == null ? null : Number(b.eval_pct) / 100, qc = b.qcm_pct == null ? null : Number(b.qcm_pct) / 100;
-    var acq = ev != null && qc != null ? 0.6 * ev + 0.4 * qc : ev != null ? ev : qc;
-    var n12 = acq == null ? null : quart(12 * acq);
+    /* Inactivité de plus de 3 h dans une journée (toutes étapes, vidéos
+       comprises, calculée en base) ; rattrapage si, dans l'heure qui suit,
+       au moins un quart du parcours est validé d'un trait. */
+    var inact = b.inactivite_s >= 10800, rafale = inact && b.parcours_total && b.rafale_etapes >= 0.25 * b.parcours_total;
+    var n8 = Math.max(0, quart(6 * base * (1 - 0.5 * r)) - (inact ? 0.5 : 0) - (rafale ? 0.5 : 0));
+    var n12 = null;
+    if (x.qcm != null && x.ecrit != null) n12 = quart(4 * x.qcm + 8 * x.ecrit);
+    else if (x.qcm != null) n12 = quart(12 * x.qcm);
+    else if (x.ecrit != null) n12 = quart(12 * x.ecrit);
     var c = [];
-    c.push(part >= 1 ? 'Parcours achevé (' + b.parcours_valides + ' étapes sur ' + b.parcours_total + ').'
-      : 'Parcours incomplet : ' + b.parcours_valides + ' étapes validées sur ' + b.parcours_total + '.');
-    if (b.temps_s) {
-      var ecart = medTemps ? (b.temps_s - medTemps) / medTemps : 0;
-      c.push('Temps de travail estimé : ' + duree(b.temps_s) +
-        (medTemps ? (Math.abs(ecart) < 0.2 ? ', dans la moyenne du groupe.' : ecart < 0 ? ', nettement inférieur à celui du groupe (' + duree(medTemps) + ' en médiane).'
-          : ', supérieur à celui du groupe (' + duree(medTemps) + ' en médiane).') : '.'));
-    }
-    var res = [];
-    if (exo != null) res.push('exercices réussis à ' + Math.round(exo * 100) + ' %');
-    if (qc != null) res.push('QCM à ' + Math.round(qc * 100) + ' %');
-    if (ev != null) res.push('évaluation finale à ' + Math.round(ev * 100) + ' %');
-    else res.push('évaluation finale non remise');
-    c.push(res.join(', ').replace(/^./, function (x) { return x.toUpperCase(); }) + '.');
-    if (b.copies_rapides) c.push('Rythme : ' + b.copies_rapides + ' copie' + (b.copies_rapides > 1 ? 's' : '') +
-      ' bouclée' + (b.copies_rapides > 1 ? 's' : '') + ' en moins de 30 % du temps médian du groupe (' +
-      (b.rapides || []).map(function (x) { return x.etape + ' : ' + String(x.min).replace('.', ',') + ' min contre ' + String(x.mediane).replace('.', ',') + ' min'; }).join(' ; ') + ').');
-    else c.push('Rythme régulier : aucune copie bouclée anormalement vite.');
+    if (x.quiz4 != null) c.push('Résultat au quiz de connaissances : ' + nombre(quart(x.quiz4)) + '/4.');
+    var reste = b.parcours_total - b.parcours_valides;
+    if (part < 1) c.push('DA inachevé (' + reste + ' étape' + (reste > 1 ? 's' : '') + ' non validée' + (reste > 1 ? 's' : '') + ').');
+    (x.manquants || []).forEach(function (t) { c.push('Non remis : ' + t + '.'); });
+    if (inact) c.push('Aucune activité pendant ' + duree(b.inactivite_s) + ' (de ' + b.inactivite_de + ' à ' + b.inactivite_a + ')' +
+      (rafale ? ', puis ' + b.rafale_etapes + ' étapes validées en moins d\'une heure.' : '.'));
+    if (b.copies_rapides || (medTemps && b.temps_s && b.temps_s < 0.6 * medTemps))
+      c.push('DA réalisé rapidement (' + duree(b.temps_s) + (medTemps ? ' contre ' + duree(medTemps) + ' en médiane pour le groupe' : '') + ').');
     var ia = [];
     if (b.ia_temoin) ia.push(b.ia_temoin + ' copie' + (b.ia_temoin > 1 ? 's' : '') + ' contenant le mot témoin des assistants IA');
     if (b.collages) ia.push(b.collages + ' collage' + (b.collages > 1 ? 's' : '') + ' de texte');
     if (b.hors_page_s >= 600) ia.push(Math.round(b.hors_page_s / 60) + ' min hors de la page pendant les évaluations');
-    c.push(ia.length ? 'Usage d\'outils extérieurs à vérifier : ' + ia.join(', ') + '.' : 'Aucun indice d\'usage d\'IA relevé.');
+    if (ia.length) c.push('Usage d\'outils extérieurs à vérifier : ' + ia.join(', ') + '.');
     var ax = [];
     (b.themes || []).slice(0, 3).forEach(function (t) { ax.push('Revoir « ' + t.theme + ' » (' + t.n + ' erreurs)'); });
-    var reste = b.parcours_total - b.parcours_valides;
     if (part < 1) ax.push(reste > 1 ? 'Terminer les ' + reste + ' étapes non validées du parcours' : 'Terminer l\'étape non validée du parcours');
     if (b.copies_rapides) ax.push('Prendre le temps de lire chaque question avant de répondre');
-    if (ev != null && ev < 0.75) ax.push('Relire les fiches mémo avant l\'évaluation finale');
-    if (!ax.length) ax.push('Consolider par la pratique : aucun point faible récurrent');
     return { n8: n8, n12: n12, commentaire: c.join(' '), axes: ax.join(' ; ') };
+  }
+  /* Indicateurs calculés côté page à partir de la matrice et des copies :
+     évaluations (QCM / écrit) avec les notes revues par le formateur,
+     non-remises comptées 0. L'inactivité et le rattrapage viennent de
+     eval.bilan_da (toutes les étapes, vidéos comprises). */
+  function indicateursBilan() {
+    var evals = {}, ids = [];
+    MATRICE.forEach(function (r) {
+      if (r.evalue) evals[r.etape_id] = { id: r.etape_id, titre: r.etape_titre, rang: r.rang };
+      if (r.evalue && r.tentative_id && ids.indexOf(r.tentative_id) < 0) ids.push(r.tentative_id);
+    });
+    return (ids.length ? Promise.all(enLots(ids, 60).map(function (l) { return lireCopies(l); })) : Promise.resolve([]))
+      .then(function (lots) {
+        var copies = {};
+        lots.forEach(function (r) { Object.keys(r.copies).forEach(function (k) { copies[k] = r.copies[k]; }); });
+        var typeEtape = {};
+        Object.keys(copies).forEach(function (k) {
+          var et = MATRICE.filter(function (r) { return String(r.tentative_id) === String(k); })[0]; if (!et) return;
+          var ecrit = copies[k].detail.some(function (d) { return estRedigee(d) && !estAutonome(d); });
+          if (ecrit) typeEtape[et.etape_id] = 'ecrit'; else if (!typeEtape[et.etape_id]) typeEtape[et.etape_id] = 'qcm';
+        });
+        var parStag = {};
+        MATRICE.forEach(function (r) { (parStag[r.stagiaire_id] = parStag[r.stagiaire_id] || []).push(r); });
+        var res = {};
+        Object.keys(parStag).forEach(function (sid) {
+          var rows = parStag[sid], x = { qcm: null, ecrit: null, quiz4: null, manquants: [], sorti: rows[0].sorti };
+          x.absent = !rows.some(function (r) { return r.tentative_id; });
+          var acc = { qcm: [], ecrit: [] }, quiz = { n: 0, p: 0 };
+          Object.keys(evals).forEach(function (eid) {
+            var e = evals[eid], t = typeEtape[eid] || 'qcm';
+            var r = rows.filter(function (y) { return String(y.etape_id) === String(eid); })[0];
+            var c = r && r.tentative_id && copies[r.tentative_id];
+            if (!c) { acc[t].push(0); if (!x.absent) x.manquants.push(e.titre); return; }
+            var n = 0, p = 0;
+            c.detail.forEach(function (d) {
+              if (estAutonome(d)) return;
+              var pts = Number(d.points) || 0, v = noteQuestion(d, c.corr[d.question]);
+              p += pts; n += v == null ? 0 : Number(v);
+            });
+            acc[t].push(p ? n / p : 0);
+            if (t === 'qcm') { quiz.n += n; quiz.p += p; }
+          });
+          function moy(a) { return a.length ? a.reduce(function (u, v) { return u + v; }, 0) / a.length : null; }
+          x.qcm = moy(acc.qcm); x.ecrit = moy(acc.ecrit);
+          if (quiz.p) x.quiz4 = 4 * quiz.n / quiz.p;
+          res[sid] = x;
+        });
+        return res;
+      });
   }
   function chargerBilan() {
     var m = MATRICE[0];
-    return appeler('eval', 'bilan_da', { p_groupe: m.groupe_id, p_da: m.da_id }).then(function (rows) {
+    return Promise.all([appeler('eval', 'bilan_da', { p_groupe: m.groupe_id, p_da: m.da_id }), indicateursBilan()]).then(function (rr) {
+      var rows = rr[0], ind = rr[1];
+      rows = (rows || []).filter(function (b) { return !(ind[b.stagiaire_id] && ind[b.stagiaire_id].sorti); });
+      rows.forEach(function (b) { b.x = ind[b.stagiaire_id] || {}; });
       var temps = (rows || []).map(function (b) { return b.temps_s || 0; }).filter(Boolean).sort(function (a, c) { return a - c; });
       var med = temps.length ? temps[Math.floor(temps.length / 2)] : null;
       BILAN = { groupe: m.groupe_id, da: m.da_id, med: med, parStag: {} };
@@ -3829,6 +3881,7 @@ table.books td.act{text-align:right}
     var n12 = s.note_acquisitions != null ? Number(s.note_acquisitions) : p.n12;
     var tot = n8 != null && n12 != null ? n8 + n12 : null;
     return '<tr data-bilan="' + id + '"><td><strong>' + echappe(nom) + '</strong>' +
+      (b.x && b.x.absent ? '<br><span class="etat alerte" style="font-size:.7rem">absent</span>' : '') +
       (s.maj_le ? '<br><span class="etat ok" style="font-size:.7rem">validé le ' + echappe(String(s.maj_le).slice(0, 10).split('-').reverse().join('/')) + '</span>'
                 : '<br><span class="etat neutre" style="font-size:.7rem">proposition</span>') + '</td>' +
       '<td><input type="number" min="0" max="8" step="0.25" data-b8 value="' + (n8 == null ? '' : n8) + '" style="width:4.5rem"></td>' +
@@ -3838,6 +3891,9 @@ table.books td.act{text-align:right}
       '<td><textarea data-baxes rows="5" style="width:100%;min-width:12rem;font-size:.82rem">' + echappe(s.axes || p.axes) + '</textarea></td>' +
       '<td><button class="btn-mini" data-benr>' + (s.maj_le ? 'Mettre à jour' : 'Valider') + '</button></td></tr>';
   }
+  var TEXTE_REGLES_BILAN = 'Propositions : /8 = 6 pour un parcours complet et sérieux (moins si inachevé, bouclé trop vite, ou plus de 3 h sans activité puis rattrapé d\'un trait) — au-delà, à votre appréciation ; ' +
+    '/12 = quiz de connaissances /4 + cas pratique /8, avec vos corrections, une évaluation non remise comptant 0. ' +
+    'Le commentaire ne reprend que les faits : complétez-le. Seul ce qui est validé est enregistré ; les stagiaires sortis du groupe n\'apparaissent pas.';
   var ENTETE_BILAN = '<table class="table-bilan"><tr><th>Stagiaire</th><th>Appréciation du travail réalisé en distanciel — jeux, exercices et implication /8</th>' +
     '<th>Évaluation de fin de journée — mesure des acquisitions techniques /12</th><th>Note générale /20</th>' +
     '<th>Commentaire global</th><th>Axes d\'amélioration</th><th></th></tr>';
@@ -3894,9 +3950,7 @@ table.books td.act{text-align:right}
     return chargerBilan().then(function () {
       var lignes = pivoter().lignes.filter(function (l) { return BILAN.parStag[l.id]; });
       $('#detail-synthese').innerHTML =
-        '<p class="muted" style="font-size:.82rem">Propositions calculées à partir du LMS : /8 = étapes du parcours validées (et exercices notés), ' +
-        'moins une pénalité pour les copies bouclées trop vite ; /12 = 60 % évaluation finale + 40 % moyenne des QCM. ' +
-        'Ajustez puis validez : seul ce qui est validé est enregistré.</p>' +
+        '<p class="muted" style="font-size:.82rem">' + TEXTE_REGLES_BILAN + '</p>' +
         '<div class="matrice">' + ENTETE_BILAN + lignes.map(function (l) { return ligneBilan(BILAN.parStag[l.id], l.nom + ' ' + l.prenom); }).join('') + '</table></div>' +
         '<div class="actions"><button class="btn" data-btout>Tout valider</button><button class="btn btn-secondaire" data-bcsv>Exporter en CSV</button></div>';
       brancherBilan($('#detail-synthese'), function (t, g) { alerte('#msg-synthese', t, g); });
