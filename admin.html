@@ -240,7 +240,8 @@ table.books td.act{text-align:right}
 .j-question.j-finie{opacity:.75}
 .j-lot{display:flex;justify-content:space-between;align-items:center;gap:.8rem;flex-wrap:wrap;
   border-top:1px solid var(--trame);padding-top:.6rem;margin-top:.6rem;font-size:.86rem;color:var(--gris-moyen)}
-.j-faits{margin-top:.5rem}.j-faits summary{cursor:pointer}
+.j-faits{margin-top:.5rem}
+.j-apercu{text-align:center;font-variant-numeric:tabular-nums;font-style:italic}.j-faits summary{cursor:pointer}
 .btn-mini.j-pre{border-color:var(--prune);color:var(--prune-fonce);font-weight:700}
 </style>
 </head>
@@ -1171,36 +1172,57 @@ table.books td.act{text-align:right}
     else jBilan(reste);
   }
 
-  /* ---- 1. Suivi ---- */
+  /* ---- 1. Suivi ----
+     12/12/2026 : aperçu du bilan (/8, /12, /20) calculé dès le suivi, à
+     titre indicatif tant que les réponses ne sont pas toutes revues ; les
+     stagiaires sortis du groupe n'apparaissent pas. */
   function jSuivi() {
     var s = J.seance, z = $('#j-contenu');
-    var lignes = MATRICE.length ? pivoter().lignes : [];
+    var lignes = MATRICE.length ? pivoter().lignes.filter(function (l) { return !l.sorti; }) : [];
     var cols = MATRICE.length ? pivoter().cols : [];
-    var html = '';
     var duJour = s.date_debut <= aujourdhui() && (s.date_fin || s.date_debut) >= aujourdhui();
-    var suite = function (live) {
-      html += '<table><tr><th>Stagiaire</th>' + (live ? '<th>Arrivée</th><th>Étapes</th><th>État</th>' : '') +
-              '<th>Copies notées remises</th><th>Moyenne /20</th></tr>';
+    var reste = jReste();
+    function dessiner(live, bil) {
+      if (!lignes.length) { z.innerHTML = '<p class="muted">Aucun stagiaire ni aucune copie pour cette séance pour le moment.</p>'; return; }
       var parNom = {};
       (live || []).forEach(function (x) { parNom[String(x.nom) + ' ' + String(x.prenom)] = x; });
+      var h = '<table><tr><th>Stagiaire</th>' + (live ? '<th>Arrivée</th><th>Étapes</th><th>État</th>' : '') +
+              '<th>Copies notées remises</th><th>/8</th><th>/12</th><th>/20</th><th>Points relevés</th></tr>';
       lignes.forEach(function (l) {
         var cel = cols.map(function (c) { return l.cellules[c.id]; }).filter(function (x) { return x && x.tentative; });
-        var notes = cel.map(function (x) { return x.note; }).filter(function (n) { return n != null; }).map(Number);
-        var moy = notes.length ? notes.reduce(function (a, b2) { return a + b2; }, 0) / notes.length : null;
         var x = parNom[l.nom + ' ' + l.prenom];
-        html += '<tr' + (l.sorti ? ' class="sorti"' : '') + '><td>' + echappe(l.nom + ' ' + l.prenom) + '</td>' +
+        var b = bil && bil.parStag[l.id], p = b && b.prop, sv = b && b.saisie || {};
+        var n8 = sv.note_distanciel != null ? Number(sv.note_distanciel) : p && p.n8;
+        var n12 = sv.note_acquisitions != null ? Number(sv.note_acquisitions) : p && p.n12;
+        var absent = b && b.x && b.x.absent;
+        var tot = n8 != null && n12 != null ? n8 + n12 : null;
+        var faits = p ? p.commentaire.replace(/^Résultat au quiz de connaissances : [^.]*\.\s*/, '') : '';
+        h += '<tr><td>' + echappe(l.nom + ' ' + l.prenom) + (sv.maj_le ? ' <span class="etat ok" style="font-size:.68rem">validé</span>' : '') + '</td>' +
           (live ? '<td>' + echappe(x && x.arrivee || '—') + '</td><td>' + (x ? (x.etapes_faites || 0) + ' / ' + (x.etapes_total || 0) : '—') + '</td>' +
                   '<td>' + (x ? '<span class="etat ' + (CLASSE_ETAT[x.etat] || 'neutre') + '">' + echappe(x.etat) + '</span>' : '—') + '</td>' : '') +
           '<td>' + cel.length + ' / ' + cols.length + '</td>' +
-          '<td>' + (moy == null ? '—' : '<span class="etat ' + (moy >= 15 ? 'ok' : moy >= 10 ? 'attention' : 'alerte') + '">' + nombre(moy) + '</span>') + '</td></tr>';
+          (absent ? '<td colspan="3"><span class="etat alerte">absent</span></td><td></td>' :
+            '<td class="j-apercu">' + (n8 == null ? '—' : nombre(n8)) + '</td><td class="j-apercu">' + (n12 == null ? '—' : nombre(n12)) + '</td>' +
+            '<td class="j-apercu"><strong>' + (tot == null ? '—' : nombre(tot)) + '</strong></td>' +
+            '<td style="font-size:.8rem;color:var(--gris-moyen)">' + echappe(faits) + '</td>') + '</tr>';
       });
-      html += '</table>';
-      if (!lignes.length) html = '<p class="muted">Aucun stagiaire ni aucune copie pour cette séance pour le moment.</p>';
-      z.innerHTML = '<p class="muted">' + (duJour ? 'Séance du jour, suivi en direct. ' : '') +
-        'Les copies sont les étapes notées du module ; les questionnaires d\'avis et les exercices non notés n\'y figurent pas.</p>' + html;
-    };
-    if (!duJour) return suite(null);
-    lire('lms', 'v_suivi_jour?select=*&session_id=eq.' + s.id).then(suite, function () { suite(null); });
+      h += '</table>';
+      var notes = lignes.map(function (l) { var b = bil && bil.parStag[l.id]; if (!b || !b.prop || (b.x && b.x.absent)) return null;
+        var sv = b.saisie || {}; var a = sv.note_distanciel != null ? Number(sv.note_distanciel) : b.prop.n8, c = sv.note_acquisitions != null ? Number(sv.note_acquisitions) : b.prop.n12;
+        return a != null && c != null ? a + c : null; }).filter(function (n) { return n != null; });
+      var moy = notes.length ? notes.reduce(function (u, v) { return u + v; }, 0) / notes.length : null;
+      z.innerHTML = (bil ? '<div class="message' + (reste ? '' : ' ok') + '" style="margin-top:0">' +
+          (reste ? '<strong>Aperçu provisoire</strong> : ' + reste + ' réponse' + (reste > 1 ? 's' : '') + ' encore à revoir dans « À corriger ». ' +
+                   'Les /12 reposent pour l\'instant sur les pré-notes automatiques et baisseront ou monteront avec vos corrections.'
+                 : 'Toutes les réponses sont revues : ces notes sont celles que proposera le bilan.') +
+          (moy != null ? ' Moyenne du groupe : <strong>' + nombre(Math.round(moy * 100) / 100) + ' / 20</strong>.' : '') + '</div>' : '') +
+        '<p class="muted">' + (duJour ? 'Séance du jour, suivi en direct. ' : '') +
+        'Les copies sont les étapes notées du module ; les questionnaires d\'avis et les exercices non notés n\'y figurent pas.</p>' + h;
+    }
+    var pLive = duJour ? lire('lms', 'v_suivi_jour?select=*&session_id=eq.' + s.id).catch(function () { return null; }) : Promise.resolve(null);
+    var pBil = MATRICE.length ? chargerBilan().catch(function () { return null; }) : Promise.resolve(null);
+    z.innerHTML = '<p class="muted">Calcul de l\'aperçu…</p>';
+    Promise.all([pLive, pBil]).then(function (r) { dessiner(r[0], r[1]); });
   }
 
   /* ---- 2. À corriger : question par question ---- */
