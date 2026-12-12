@@ -3769,7 +3769,8 @@ table.books td.act{text-align:right}
   /* Règles du 12/12/2026, calées sur la grille de Caroline Goliot (GRC 2) :
      /8  = 6 pour un parcours complet et sérieux (étapes validées et réussite
            aux exercices), moins la pénalité des copies bouclées trop vite et
-           0,5 pt pour une interruption de plus de 2 h ; au-delà de 6, c'est le
+           0,5 pt pour plus de 3 h sans activité dans la journée, 0,5 pt de plus
+           si le parcours est ensuite rattrapé d'un trait ; au-delà de 6, c'est le
            formateur qui décide ;
      /12 = quiz de connaissances /4 + écrit évalué (cas pratique) /8, avec les
            notes revues par le formateur ; une évaluation non remise compte 0 ;
@@ -3783,7 +3784,11 @@ table.books td.act{text-align:right}
     var exo = b.exo_pct == null ? null : Number(b.exo_pct) / 100;
     var base = exo == null ? part : (part + exo) / 2;
     var r = b.copies_notees ? b.copies_rapides / b.copies_notees : 0;
-    var n8 = Math.max(0, quart(6 * base * (1 - 0.5 * r)) - (x.interruption ? 0.5 : 0));
+    /* Inactivité de plus de 3 h dans une journée (toutes étapes, vidéos
+       comprises, calculée en base) ; rattrapage si, dans l'heure qui suit,
+       au moins un quart du parcours est validé d'un trait. */
+    var inact = b.inactivite_s >= 10800, rafale = inact && b.parcours_total && b.rafale_etapes >= 0.25 * b.parcours_total;
+    var n8 = Math.max(0, quart(6 * base * (1 - 0.5 * r)) - (inact ? 0.5 : 0) - (rafale ? 0.5 : 0));
     var n12 = null;
     if (x.qcm != null && x.ecrit != null) n12 = quart(4 * x.qcm + 8 * x.ecrit);
     else if (x.qcm != null) n12 = quart(12 * x.qcm);
@@ -3793,7 +3798,8 @@ table.books td.act{text-align:right}
     var reste = b.parcours_total - b.parcours_valides;
     if (part < 1) c.push('DA inachevé (' + reste + ' étape' + (reste > 1 ? 's' : '') + ' non validée' + (reste > 1 ? 's' : '') + ').');
     (x.manquants || []).forEach(function (t) { c.push('Non remis : ' + t + '.'); });
-    if (x.interruption) c.push('Interruption de ' + duree(x.interruption.s) + ' (entre ' + x.interruption.de + ' et ' + x.interruption.a + ').');
+    if (inact) c.push('Aucune activité pendant ' + duree(b.inactivite_s) + ' (de ' + b.inactivite_de + ' à ' + b.inactivite_a + ')' +
+      (rafale ? ', puis ' + b.rafale_etapes + ' étapes validées en moins d\'une heure.' : '.'));
     if (b.copies_rapides || (medTemps && b.temps_s && b.temps_s < 0.6 * medTemps))
       c.push('DA réalisé rapidement (' + duree(b.temps_s) + (medTemps ? ' contre ' + duree(medTemps) + ' en médiane pour le groupe' : '') + ').');
     var ia = [];
@@ -3809,11 +3815,8 @@ table.books td.act{text-align:right}
   }
   /* Indicateurs calculés côté page à partir de la matrice et des copies :
      évaluations (QCM / écrit) avec les notes revues par le formateur,
-     non-remises comptées 0, interruption la plus longue dans une journée. */
-  function heureParis(t) {
-    return new Date(t).toLocaleTimeString('fr-FR', { timeZone: 'Europe/Paris', hour: '2-digit', minute: '2-digit' }).replace(':', ' h ');
-  }
-  function jourParis(t) { return new Date(t).toLocaleDateString('fr-FR', { timeZone: 'Europe/Paris' }); }
+     non-remises comptées 0. L'inactivité et le rattrapage viennent de
+     eval.bilan_da (toutes les étapes, vidéos comprises). */
   function indicateursBilan() {
     var evals = {}, ids = [];
     MATRICE.forEach(function (r) {
@@ -3854,12 +3857,6 @@ table.books td.act{text-align:right}
           function moy(a) { return a.length ? a.reduce(function (u, v) { return u + v; }, 0) / a.length : null; }
           x.qcm = moy(acc.qcm); x.ecrit = moy(acc.ecrit);
           if (quiz.p) x.quiz4 = 4 * quiz.n / quiz.p;
-          var ts = rows.map(function (r) { return r.soumise_le; }).filter(Boolean).sort();
-          for (var i = 1; i < ts.length; i++) {
-            var g = (new Date(ts[i]) - new Date(ts[i - 1])) / 1000;
-            if (g >= 10800 && jourParis(ts[i]) === jourParis(ts[i - 1]) && (!x.interruption || g > x.interruption.s))
-              x.interruption = { s: g, de: heureParis(ts[i - 1]), a: heureParis(ts[i]) };
-          }
           res[sid] = x;
         });
         return res;
@@ -3894,7 +3891,7 @@ table.books td.act{text-align:right}
       '<td><textarea data-baxes rows="5" style="width:100%;min-width:12rem;font-size:.82rem">' + echappe(s.axes || p.axes) + '</textarea></td>' +
       '<td><button class="btn-mini" data-benr>' + (s.maj_le ? 'Mettre à jour' : 'Valider') + '</button></td></tr>';
   }
-  var TEXTE_REGLES_BILAN = 'Propositions : /8 = 6 pour un parcours complet et sérieux (moins si inachevé, bouclé trop vite ou interrompu) — au-delà, à votre appréciation ; ' +
+  var TEXTE_REGLES_BILAN = 'Propositions : /8 = 6 pour un parcours complet et sérieux (moins si inachevé, bouclé trop vite, ou plus de 3 h sans activité puis rattrapé d\'un trait) — au-delà, à votre appréciation ; ' +
     '/12 = quiz de connaissances /4 + cas pratique /8, avec vos corrections, une évaluation non remise comptant 0. ' +
     'Le commentaire ne reprend que les faits : complétez-le. Seul ce qui est validé est enregistré ; les stagiaires sortis du groupe n\'apparaissent pas.';
   var ENTETE_BILAN = '<table class="table-bilan"><tr><th>Stagiaire</th><th>Appréciation du travail réalisé en distanciel — jeux, exercices et implication /8</th>' +
