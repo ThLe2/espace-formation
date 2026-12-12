@@ -230,6 +230,18 @@ table.books td.num,table.books th.num{text-align:right;white-space:nowrap}
 table.books td.maj{font-weight:700;color:#9A5B00}
 table.books td.act{text-align:right}
 .books-ok{color:#2F7A4F;font-weight:600}
+/* Ma journée — espace Formateurs (12/12/2026) */
+.j-tete{display:flex;justify-content:space-between;align-items:center;gap:1rem;flex-wrap:wrap;margin-bottom:.8rem}
+.j-tete select{max-width:36rem}
+.j-etapes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.5rem;margin-bottom:1rem}
+.j-etapes button{background:#fff;border:1px solid var(--trame);border-radius:8px;padding:.55rem .8rem;text-align:left;
+  font-family:inherit;font-size:.9rem;font-weight:600;color:var(--gris-moyen);cursor:pointer}
+.j-etapes button.actif{background:var(--prune-clair);border-color:var(--prune);color:var(--prune-fonce)}
+.j-question.j-finie{opacity:.75}
+.j-lot{display:flex;justify-content:space-between;align-items:center;gap:.8rem;flex-wrap:wrap;
+  border-top:1px solid var(--trame);padding-top:.6rem;margin-top:.6rem;font-size:.86rem;color:var(--gris-moyen)}
+.j-faits{margin-top:.5rem}.j-faits summary{cursor:pointer}
+.btn-mini.j-pre{border-color:var(--prune);color:var(--prune-fonce);font-weight:700}
 </style>
 </head>
 <body>
@@ -262,6 +274,7 @@ table.books td.act{text-align:right}
   </header>
 
   <nav>
+    <button data-onglet="journee" hidden>Ma journée</button>
     <button data-onglet="groupes">Groupes</button>
     <button data-onglet="stagiaires">Stagiaires</button>
     <button data-onglet="seances" class="actif">Séances</button>
@@ -278,6 +291,20 @@ table.books td.act{text-align:right}
 
   <main>
     <div class="alerte-books" id="alerte-books" hidden></div>
+    <section id="vue-journee" hidden>
+      <div class="carte">
+        <div class="j-tete">
+          <div><h2>Ma journée</h2><p class="sub" style="margin:0">Suivez la séance, corrigez les réponses rédigées question par question, puis validez le bilan.</p></div>
+          <select id="j-seance" aria-label="Séance"></select>
+        </div>
+        <div class="j-etapes" id="j-etapes" role="group" aria-label="Étapes de la séance">
+          <button data-jetape="suivi" class="actif">1. Suivi</button>
+          <button data-jetape="corriger" id="j-b-corriger">2. À corriger</button>
+          <button data-jetape="bilan" id="j-b-bilan">3. Bilan /8 et /12</button>
+        </div>
+        <div id="j-contenu"><p class="muted">Chargement…</p></div>
+      </div>
+    </section>
     <section id="vue-seances">
       <div class="sous-onglets" role="tablist">
         <button data-sous="ouvertes" class="actif">Séances ouvertes</button>
@@ -942,6 +969,16 @@ table.books td.act{text-align:right}
     } else {
       $('#role-espace').textContent = ESPACE === 'formateurs' ? 'Formateurs' : 'Back-office';
     }
+    /* Espace Formateurs (12/12/2026) : « Ma journée » remplace Séances,
+       Résultats et Copies ; Questions et Remarques restent. */
+    if (modeFormateur()) Array.prototype.forEach.call(document.querySelectorAll('nav button'), function (b) {
+      if (b.dataset.onglet === 'journee') b.hidden = false;
+      if (b.dataset.onglet === 'seances' || b.dataset.onglet === 'resultats' || b.dataset.onglet === 'copies') b.hidden = true;
+    });
+    $('#j-seance').addEventListener('change', jChoisirSeance);
+    Array.prototype.forEach.call(document.querySelectorAll('#j-etapes button'), function (b) {
+      b.addEventListener('click', function () { if (!J.seance) return; J.etape = this.dataset.jetape; jDessiner(); });
+    });
     /* Un formateur ne crée ni groupes, ni stagiaires, ni comptes. */
     Array.prototype.forEach.call(document.querySelectorAll('nav button'), function (b) {
       if (!gestionnaire && (b.dataset.onglet === 'groupes' ||
@@ -1011,13 +1048,288 @@ table.books td.act{text-align:right}
 
     $('#btn-enroler').addEventListener('click', enroler);
 
-    chargerReferences().then(function () { chargerSeances(); dessinerGroupes(); compterQuestions(); compterRemarques(); initVeille(); initBooks(); });
+    chargerReferences().then(function () { chargerSeances(); if (modeFormateur()) ouvrirOnglet('journee'); dessinerGroupes(); compterQuestions(); compterRemarques(); initVeille(); initBooks(); });
+  }
+
+
+  /* ------------------------------------------------------------------ *
+   * Espace Formateurs — « Ma journée » (12/12/2026)
+   * Une séance à la fois, en trois étapes : Suivi, À corriger, Bilan.
+   * La correction se fait question par question pour tout le groupe :
+   * seules les réponses rédigées où la pré-correction hésite sont à
+   * trancher ; les pré-notes sûres se valident en lot. Le Bilan ne s'ouvre
+   * qu'une fois toutes les réponses revues.
+   * ------------------------------------------------------------------ */
+  /* Réglage de la zone douteuse : une pré-note entre ces deux parts des
+     points est présentée au formateur ; en dehors, elle est jugée sûre. */
+  var ZONE_DOUTE_BAS = 0.25, ZONE_DOUTE_HAUT = 0.75;
+  var MOTIF_LOT = 'Pré-note validée par le formateur';
+  var J = { seance: null, etape: 'suivi', items: [], libs: {}, charge: null };
+
+  function jSeances() {
+    var auj = aujourdhui();
+    return (MES && MES.seances || []).slice().sort(function (a, b2) {
+      var ea = a.date_debut <= auj && (a.date_fin || a.date_debut) >= auj, eb = b2.date_debut <= auj && (b2.date_fin || b2.date_debut) >= auj;
+      if (ea !== eb) return ea ? -1 : 1;
+      return String(b2.date_debut).localeCompare(String(a.date_debut));
+    });
+  }
+  function jParDefaut(liste) {
+    var auj = aujourdhui();
+    return liste.filter(function (s) { return s.date_debut <= auj; })[0] || liste[0] || null;
+  }
+  function chargerJournee() {
+    return assurerMes().then(function () {
+      var liste = jSeances();
+      var sel = $('#j-seance');
+      if (!liste.length) {
+        sel.innerHTML = ''; $('#j-etapes').hidden = true;
+        $('#j-contenu').innerHTML = '<p class="muted">Aucune séance ne vous est affectée pour le moment.</p>';
+        return;
+      }
+      var avant = J.seance && J.seance.id;
+      sel.innerHTML = liste.map(function (s) {
+        return '<option value="' + s.id + '">' + echappe(dateCourte(s.date_debut)) + ' — ' +
+               echappe(s.da_libelle || s.libelle || s.da_code) + ' — ' + echappe(s.groupes || '') + '</option>';
+      }).join('');
+      J.seance = liste.filter(function (s) { return s.id === avant; })[0] || jParDefaut(liste);
+      sel.value = String(J.seance.id);
+      $('#j-etapes').hidden = false;
+      return jCharger();
+    });
+  }
+  function jChoisirSeance() {
+    var id = +$('#j-seance').value;
+    J.seance = jSeances().filter(function (s) { return s.id === id; })[0];
+    J.etape = 'suivi';
+    jCharger();
+  }
+  /* Données du couple groupe / module de la séance : la matrice des notes
+     (eval.v_notes_etape) et le détail des copies notées. */
+  function jCharger() {
+    var s = J.seance;
+    $('#j-contenu').innerHTML = '<p class="muted">Chargement…</p>';
+    var groupe = String(s.groupes || '').split(',')[0].trim();
+    J.charge = lire('eval', 'v_notes_etape?select=*&code_analytique=eq.' + encodeURIComponent(groupe) +
+                     '&da_code=eq.' + encodeURIComponent(s.da_code) + '&order=nom.asc,prenom.asc,rang.asc')
+      .then(function (rows) {
+        MATRICE = rows || [];
+        MATRICE_META = MATRICE.length ? { groupe: MATRICE[0].groupe, da: MATRICE[0].da_libelle, code: MATRICE[0].code_analytique } : null;
+        var ids = [];
+        MATRICE.forEach(function (r) {
+          if (r.tentative_id && Number(r.nb_questions) > 0 && ids.indexOf(r.tentative_id) < 0) ids.push(r.tentative_id);
+        });
+        return ids.length ? Promise.all(enLots(ids, 60).map(lireCopies)) : [];
+      })
+      .then(function (lots) {
+        var copies = {}, libs = {};
+        lots.forEach(function (r) {
+          Object.keys(r.copies).forEach(function (k) { copies[k] = r.copies[k]; });
+          Object.keys(r.libs || {}).forEach(function (k) { libs[k] = r.libs[k]; });
+        });
+        J.libs = libs; J.items = jItems(copies);
+        jDessiner();
+      })
+      .catch(function (e) { $('#j-contenu').innerHTML = '<div class="message err">' + echappe(e.message) + '</div>'; });
+    return J.charge;
+  }
+  function jItems(copies) {
+    var items = [];
+    MATRICE.forEach(function (r) {
+      var c = r.tentative_id && copies[r.tentative_id]; if (!c) return;
+      c.detail.forEach(function (d, k) {
+        if (!estRedigee(d) || estAutonome(d)) return;
+        var rc = c.corr[d.question], pts = Number(d.points) || 1, note = noteQuestion(d, rc);
+        var modele = texteBrut(d.explication || '').replace(/^Réponse modèle\s*:\s*/, '');
+        var it = { tent: r.tentative_id, ref: d.question, num: k + 1, rang: r.rang, etape: r.etape_titre,
+                   nom: r.nom + ' ' + r.prenom, d: d, rc: rc, dg: c.diag[d.question], pts: pts, note: note,
+                   modele: modele, alertes: [] };
+        var sm = similitude(trigrammes(d.donnee.texte), trigrammes(modele));
+        if (sm >= 0.5) it.alertes.push('Très proche de la réponse modèle (' + Math.round(sm * 100) + ' % des tournures)');
+        if (rc && !/^Pré-diagnostic automatique/.test(rc.motif || '')) it.statut = 'fait';
+        else if (note == null || it.alertes.length) it.statut = 'doute';
+        else {
+          var p = note / pts;
+          it.statut = p <= ZONE_DOUTE_BAS || p >= ZONE_DOUTE_HAUT ? 'sur' : 'doute';
+        }
+        items.push(it);
+      });
+    });
+    return items;
+  }
+  function jReste() { return J.items.filter(function (i) { return i.statut !== 'fait'; }).length; }
+  function jDessiner() {
+    var reste = jReste(), doutes = J.items.filter(function (i) { return i.statut === 'doute'; }).length;
+    Array.prototype.forEach.call(document.querySelectorAll('#j-etapes button'), function (b) {
+      b.classList.toggle('actif', b.dataset.jetape === J.etape);
+    });
+    $('#j-b-corriger').textContent = '2. À corriger' + (reste ? ' · ' + reste : ' ✓');
+    $('#j-b-bilan').textContent = '3. Bilan /8 et /12' + (reste ? ' 🔒' : '');
+    if (J.etape === 'suivi') jSuivi();
+    else if (J.etape === 'corriger') jCorriger(doutes);
+    else jBilan(reste);
+  }
+
+  /* ---- 1. Suivi ---- */
+  function jSuivi() {
+    var s = J.seance, z = $('#j-contenu');
+    var lignes = MATRICE.length ? pivoter().lignes : [];
+    var cols = MATRICE.length ? pivoter().cols : [];
+    var html = '';
+    var duJour = s.date_debut <= aujourdhui() && (s.date_fin || s.date_debut) >= aujourdhui();
+    var suite = function (live) {
+      html += '<table><tr><th>Stagiaire</th>' + (live ? '<th>Arrivée</th><th>Étapes</th><th>État</th>' : '') +
+              '<th>Copies notées remises</th><th>Moyenne /20</th></tr>';
+      var parNom = {};
+      (live || []).forEach(function (x) { parNom[String(x.nom) + ' ' + String(x.prenom)] = x; });
+      lignes.forEach(function (l) {
+        var cel = cols.map(function (c) { return l.cellules[c.id]; }).filter(function (x) { return x && x.tentative; });
+        var notes = cel.map(function (x) { return x.note; }).filter(function (n) { return n != null; }).map(Number);
+        var moy = notes.length ? notes.reduce(function (a, b2) { return a + b2; }, 0) / notes.length : null;
+        var x = parNom[l.nom + ' ' + l.prenom];
+        html += '<tr' + (l.sorti ? ' class="sorti"' : '') + '><td>' + echappe(l.nom + ' ' + l.prenom) + '</td>' +
+          (live ? '<td>' + echappe(x && x.arrivee || '—') + '</td><td>' + (x ? (x.etapes_faites || 0) + ' / ' + (x.etapes_total || 0) : '—') + '</td>' +
+                  '<td>' + (x ? '<span class="etat ' + (CLASSE_ETAT[x.etat] || 'neutre') + '">' + echappe(x.etat) + '</span>' : '—') + '</td>' : '') +
+          '<td>' + cel.length + ' / ' + cols.length + '</td>' +
+          '<td>' + (moy == null ? '—' : '<span class="etat ' + (moy >= 15 ? 'ok' : moy >= 10 ? 'attention' : 'alerte') + '">' + nombre(moy) + '</span>') + '</td></tr>';
+      });
+      html += '</table>';
+      if (!lignes.length) html = '<p class="muted">Aucun stagiaire ni aucune copie pour cette séance pour le moment.</p>';
+      z.innerHTML = '<p class="muted">' + (duJour ? 'Séance du jour, suivi en direct. ' : '') +
+        'Les copies sont les étapes notées du module ; les questionnaires d\'avis et les exercices non notés n\'y figurent pas.</p>' + html;
+    };
+    if (!duJour) return suite(null);
+    lire('lms', 'v_suivi_jour?select=*&session_id=eq.' + s.id).then(suite, function () { suite(null); });
+  }
+
+  /* ---- 2. À corriger : question par question ---- */
+  function jCorriger(doutes) {
+    var z = $('#j-contenu'), parQ = {}, ordre = [];
+    J.items.forEach(function (i) {
+      var k = i.rang + '|' + i.ref;
+      if (!parQ[k]) { parQ[k] = { k: k, ref: i.ref, num: i.num, rang: i.rang, etape: i.etape, d0: i.d, modele: i.modele, items: [] }; ordre.push(parQ[k]); }
+      parQ[k].items.push(i);
+    });
+    ordre.sort(function (a, b2) { return a.rang - b2.rang || a.num - b2.num; });
+    var surs = J.items.filter(function (i) { return i.statut === 'sur'; }).length;
+    var faits = J.items.filter(function (i) { return i.statut === 'fait'; }).length;
+    if (!J.items.length) {
+      z.innerHTML = '<p class="muted">Aucune réponse rédigée à corriger pour cette séance : les questions à choix sont corrigées automatiquement. Le bilan est ouvert.</p>';
+      return;
+    }
+    var h = '<div class="metriques">' + metrique('À trancher', doutes) + metrique('Pré-notes sûres à valider', surs) +
+            metrique('Déjà revues', faits) + '</div><div id="j-msg"></div>';
+    ordre.forEach(function (q) {
+      var dt = q.items.filter(function (i) { return i.statut === 'doute'; });
+      var sr = q.items.filter(function (i) { return i.statut === 'sur'; });
+      var ft = q.items.filter(function (i) { return i.statut === 'fait'; });
+      var libs = J.libs[q.ref] || [];
+      h += '<div class="carte j-question' + (dt.length || sr.length ? '' : ' j-finie') + '">' +
+        '<div class="redac-tete"><span class="muted">' + echappe(q.etape) + ' · Q' + q.num + ' · ' + nombre(Number(q.d0.points) || 1) + ' pt</span>' +
+          (dt.length || sr.length ? '' : '<span class="etat ok">terminée</span>') + '</div>' +
+        '<p style="margin:.3rem 0 .5rem"><strong>' + forme(q.d0.enonce || q.ref) + '</strong></p>' +
+        (libs.length ? '<p class="muted" style="font-size:.84rem;margin:0 0 .3rem">Éléments attendus : ' + libs.map(echappe).join(' · ') + '</p>' : '') +
+        (q.modele ? '<details><summary class="muted" style="font-size:.84rem;cursor:pointer">Réponse modèle</summary><div class="redac-txt modele" style="margin-top:.3rem">' + forme(q.modele) + '</div></details>' : '') +
+        dt.map(jCarte).join('') +
+        (sr.length ? '<div class="j-lot"><span>' + sr.length + ' pré-note' + (sr.length > 1 ? 's' : '') + ' sûre' + (sr.length > 1 ? 's' : '') +
+          ' : ' + sr.map(function (i) { return echappe(i.nom) + ' ' + nombre(i.note) + '/' + nombre(i.pts); }).join(' · ') + '</span>' +
+          '<span><button class="btn-mini" data-jvoir="' + echappe(q.k) + '">Voir</button> ' +
+          '<button class="btn" data-jlot="' + echappe(q.k) + '">Valider ' + (sr.length > 1 ? 'les ' + sr.length : 'la pré-note') + '</button></span></div>' +
+          '<div hidden data-jliste="' + echappe(q.k) + '">' + sr.map(jCarte).join('') + '</div>' : '') +
+        (ft.length ? '<details class="j-faits"><summary class="muted">Déjà revues (' + ft.length + ')</summary>' + ft.map(jCarte).join('') + '</details>' : '') +
+        '</div>';
+    });
+    z.innerHTML = h;
+    Array.prototype.forEach.call(z.querySelectorAll('[data-jnote]'), function (b) {
+      b.addEventListener('click', function () { jNoter([jItem(b.dataset.jcle)], Number(b.dataset.jnote), b, null); });
+    });
+    Array.prototype.forEach.call(z.querySelectorAll('[data-jautre]'), function (b) {
+      b.addEventListener('click', function () {
+        var ch = z.querySelector('[data-jchamp="' + b.dataset.jautre + '"]'), v = String(ch.value).replace(',', '.');
+        if (v === '' || isNaN(Number(v))) { alerte('#j-msg', 'Saisissez une note.'); ch.focus(); return; }
+        jNoter([jItem(b.dataset.jautre)], Number(v), b, null);
+      });
+    });
+    Array.prototype.forEach.call(z.querySelectorAll('[data-jvoir]'), function (b) {
+      b.addEventListener('click', function () { var l = z.querySelector('[data-jliste="' + b.dataset.jvoir + '"]'); l.hidden = !l.hidden; });
+    });
+    Array.prototype.forEach.call(z.querySelectorAll('[data-jlot]'), function (b) {
+      b.addEventListener('click', function () {
+        var q = parQ[b.dataset.jlot];
+        jNoter(q.items.filter(function (i) { return i.statut === 'sur'; }), null, b, MOTIF_LOT);
+      });
+    });
+  }
+  function jCle(i) { return i.tent + '|' + i.ref; }
+  function jItem(cle) { return J.items.filter(function (i) { return jCle(i) === cle; })[0]; }
+  function jCarte(i) {
+    var cle = echappe(jCle(i)), el = elementsQuestion(i.d, i.dg, J.libs[i.ref]);
+    var lib = i.statut === 'fait' ? '<span class="etat ok">' + nombre(i.note) + ' / ' + nombre(i.pts) + ' · revue</span>'
+            : i.note == null ? '<span class="etat neutre">sans pré-note</span>'
+            : '<span class="etat ' + (i.statut === 'sur' ? 'neutre' : 'attention') + '">pré-note ' + nombre(i.note) + ' / ' + nombre(i.pts) + '</span>';
+    var vals = [0, i.pts / 2, i.pts];
+    return '<div class="redac-carte">' +
+      '<div class="redac-tete"><strong>' + echappe(i.nom) + '</strong>' + lib + '</div>' +
+      '<div class="redac-txt" style="margin:.4rem 0">' + echappe(i.d.donnee.texte || '—') + '</div>' +
+      (el.trouves.length ? '<p class="el-ok">✓ ' + el.trouves.map(echappe).join(' · ') + '</p>' : '') +
+      (el.manquants.length ? '<p class="el-ko">✗ ' + el.manquants.map(echappe).join(' · ') + '</p>' : '') +
+      i.alertes.map(function (a) { return '<p class="redac-alerte">⚠ ' + echappe(a) + '</p>'; }).join('') +
+      '<div class="correction-question"><span class="rapides">' +
+        vals.map(function (v) { return '<button class="btn-mini' + (i.note != null && Math.abs(v - i.note) < 1e-9 ? ' j-pre' : '') + '" data-jnote="' + v + '" data-jcle="' + cle + '">' + nombre(v) + '</button>'; }).join('') +
+        (i.note != null && vals.every(function (v) { return Math.abs(v - i.note) > 1e-9; })
+          ? '<button class="btn-mini j-pre" data-jnote="' + i.note + '" data-jcle="' + cle + '">' + nombre(i.note) + ' · garder</button>' : '') +
+      '</span><label>Autre note<input type="number" min="0" max="' + i.pts + '" step="' + (i.pts / 4) + '" data-jchamp="' + cle + '"></label>' +
+      '<button class="btn-mini" data-jautre="' + cle + '">Valider</button></div></div>';
+  }
+  /* Enregistre une note (ou la pré-note de chaque réponse si note = null),
+     par la fonction de correction existante ; la dernière fait foi. */
+  function jNoter(items, note, bouton, motif) {
+    if (!items.length || !items[0]) return;
+    var y = window.scrollY;
+    bouton.disabled = true; var lib = bouton.textContent; bouton.textContent = 'Enregistrement…';
+    items.reduce(function (pr, i) {
+      return pr.then(function () {
+        return appeler('eval', 'corriger_question', { p_tentative: i.tent, p_question: i.ref,
+          p_note: note == null ? i.note : note, p_commentaire: motif });
+      });
+    }, Promise.resolve()).then(function () {
+      return jCharger().then(function () { window.scrollTo(0, y); alerte('#j-msg', items.length > 1 ? items.length + ' pré-notes validées.' : 'Note enregistrée.', 'ok'); });
+    }).catch(function (e) {
+      alerte('#j-msg', e.message); bouton.disabled = false; bouton.textContent = lib;
+    });
+  }
+
+  /* ---- 3. Bilan : seulement quand tout est revu ---- */
+  function jBilan(reste) {
+    var z = $('#j-contenu');
+    if (reste) {
+      z.innerHTML = '<div class="message">Il reste <strong>' + reste + ' réponse' + (reste > 1 ? 's' : '') + '</strong> à revoir dans « À corriger ». ' +
+        'Le bilan s\'ouvre une fois toutes les réponses vues et corrigées, pour que les notes proposées soient définitives.</div>' +
+        '<div class="actions"><button class="btn" id="j-aller-corriger">Aller à la correction</button></div>';
+      $('#j-aller-corriger').addEventListener('click', function () { J.etape = 'corriger'; jDessiner(); });
+      return;
+    }
+    if (!MATRICE.length) { z.innerHTML = '<p class="muted">Aucune copie pour cette séance.</p>'; return; }
+    z.innerHTML = '<p class="muted">Calcul des propositions…</p>';
+    chargerBilan().then(function () {
+      var lignes = pivoter().lignes.filter(function (l) { return BILAN.parStag[l.id]; });
+      z.innerHTML = '<div id="j-msg"></div><p class="muted" style="font-size:.84rem">Notes proposées à partir du LMS : /8 = étapes du parcours validées (et exercices notés), ' +
+        'moins une pénalité pour les copies bouclées trop vite ; /12 = 60 % évaluation finale + 40 % moyenne des QCM. ' +
+        'Ajustez si besoin puis validez : seul ce qui est validé est enregistré.</p>' +
+        '<div class="matrice">' + ENTETE_BILAN + lignes.map(function (l) { return ligneBilan(BILAN.parStag[l.id], l.nom + ' ' + l.prenom); }).join('') + '</table></div>' +
+        '<div class="actions"><button class="btn" data-btout>Tout valider</button>' +
+        '<button class="btn btn-secondaire" id="j-pdf">Relevé PDF du groupe</button>' +
+        '<button class="btn btn-secondaire" data-bcsv>Exporter en CSV</button></div>';
+      brancherBilan(z, function (t, g) { alerte('#j-msg', t, g); });
+      $('#j-pdf').addEventListener('click', function () { if ($('#pdf-stagiaire')) $('#pdf-stagiaire').value = ''; exporterPdf(); });
+    }).catch(function (e) { z.innerHTML = '<div class="message err">' + echappe(e.message) + '</div>'; });
   }
 
   function ouvrirOnglet(nom) {
     Array.prototype.forEach.call(document.querySelectorAll('nav button'), function (b) {
       b.classList.toggle('actif', b.dataset.onglet === nom);
     });
+    $('#vue-journee').hidden = nom !== 'journee';
     $('#vue-seances').hidden = nom !== 'seances';
     $('#vue-groupes').hidden = nom !== 'groupes';
     $('#vue-stagiaires').hidden = nom !== 'stagiaires';
@@ -1029,6 +1341,7 @@ table.books td.act{text-align:right}
     $('#vue-remarques').hidden = nom !== 'remarques';
     $('#vue-veille').hidden = nom !== 'veille';
     $('#vue-books').hidden = nom !== 'books';
+    if (nom === 'journee') chargerJournee();
     if (nom === 'seances') chargerSeances();
     if (nom === 'groupes') dessinerGroupes();
     if (nom === 'stagiaires') chargerStagiaires();
