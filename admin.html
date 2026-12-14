@@ -252,6 +252,7 @@ textarea.j-txt{width:100%;margin-top:.3rem;font-size:.86rem;min-height:0;height:
 .j-comd{margin-top:.5rem}.j-comd summary{cursor:pointer;font-size:.86rem;color:var(--prune-fonce)}
 .j-rendu{padding-top:.8rem;padding-bottom:.8rem}
 .j-global{border-color:var(--prune)}
+.j-lecture{background:#FAF6F8}.j-lecture .redac-txt{white-space:pre-wrap}
 </style>
 </head>
 <body>
@@ -1152,7 +1153,7 @@ textarea.j-txt{width:100%;margin-top:.3rem;font-size:.86rem;min-height:0;height:
           Object.keys(r.copies).forEach(function (k) { copies[k] = r.copies[k]; });
           Object.keys(r.libs || {}).forEach(function (k) { libs[k] = r.libs[k]; });
         });
-        J.libs = libs; J.items = jItems(copies);
+        J.libs = libs; J.copies = copies; J.items = jItems(copies);
         return jChargerCommentaires();
       })
       .then(function () { jDessiner(); })
@@ -1303,13 +1304,25 @@ textarea.j-txt{width:100%;margin-top:.3rem;font-size:.86rem;min-height:0;height:
     if (!rendus.length) h += '<p class="muted">Aucun rendu de ' + echappe(st.nom) + ' pour cette séance.</p>';
     rendus.forEach(function (r) {
       var its = J.items.filter(function (i) { return i.tent === r.tentative_id; }).sort(function (a, b2) { return a.num - b2.num; });
+      /* 14/12/2026 : réponses rédigées non notées (auto-correction) : affichées
+         en lecture seule, sans note à mettre. */
+      var cp = J.copies && J.copies[r.tentative_id], libres = [];
+      if (cp) cp.detail.forEach(function (d, k) {
+        if (estRedigee(d) && estAutonome(d) && d.donnee && String(d.donnee.texte || '').trim()) libres.push({ d: d, num: k + 1 });
+      });
       var sr = its.filter(function (i) { return i.statut === 'sur'; });
       var res = r.score_auto != null && r.bareme_total ? nombre(r.score_auto) + ' / ' + nombre(r.bareme_total) : '';
       var bc = 'r' + r.tentative_id;
       h += '<div class="carte j-rendu">' +
         '<div class="redac-tete"><strong>' + echappe(r.etape_titre) + '</strong><span>' +
           (r.evalue ? '<span class="etat neutre">évalué</span> ' : '') + (res ? '<span class="muted">' + res + '</span>' : '') + '</span></div>' +
-        (its.length ? its.map(function (i) { return jCarte(i, true); }).join('') : '<p class="muted" style="font-size:.84rem;margin:.3rem 0">Questions à choix, corrigées automatiquement.</p>') +
+        its.map(function (i) { return jCarte(i, true); }).join('') +
+        libres.map(function (l) {
+          return '<div class="redac-carte j-lecture"><div class="redac-tete"><span><span class="muted">Q' + l.num + '</span><br><strong>' +
+            forme(l.d.enonce || l.d.question) + '</strong></span><span class="etat neutre">non noté</span></div>' +
+            '<div class="redac-txt" style="margin:.4rem 0 0">' + echappe(l.d.donnee.texte) + '</div></div>';
+        }).join('') +
+        (its.length || libres.length ? '' : '<p class="muted" style="font-size:.84rem;margin:.3rem 0">Questions à choix, corrigées automatiquement.</p>') +
         (sr.length ? '<div class="j-lot"><span>' + sr.length + ' pré-note' + (sr.length > 1 ? 's' : '') + ' sûre' + (sr.length > 1 ? 's' : '') + ' sur ce rendu</span>' +
           '<button class="btn-mini" data-jlotrendu="' + r.tentative_id + '">Valider ' + (sr.length > 1 ? 'les ' + sr.length + ' pré-notes' : 'la pré-note') + '</button></div>' : '') +
         '<details class="j-comd"' + (J.coms.rendu[r.tentative_id] || J.brouillons[bc] ? ' open' : '') + '>' +
