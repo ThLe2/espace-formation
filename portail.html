@@ -223,6 +223,7 @@ video{width:100%; display:block; background:#000}
   font-size:.88rem; color:var(--prune-fonce); margin-top:1rem;
 }
 .note[hidden]{display:none}
+.avertissement-video{margin:0 0 .7rem}
 
 /* ---------- QCM ---------- */
 .question{border-bottom:1px solid var(--trame); padding:1.5rem 0}
@@ -2085,6 +2086,9 @@ textarea:focus{border-color:var(--prune); outline:none; box-shadow:0 0 0 3px var
     var duree = e.duree_s || 0;
 
     p.innerHTML = tete +
+      /* regle.avertissement : message affiché avant la capsule (ex. vidéo
+         NotebookLM en cours de refonte, sans transcription — TMK 14/12/2026). */
+      (regle.avertissement ? '<div class="note avertissement-video" role="note">' + echappe(regle.avertissement) + '</div>' : '') +
       '<video id="capsule" controls preload="metadata" playsinline crossorigin="anonymous" controlsList="nodownload noplaybackrate" disablePictureInPicture ' +
       'src="' + echappe(e.media_url || '') + '"></video>' +
       '<div class="actions" style="margin:.6rem 0 0"><label class="muted" style="font-size:.85rem">Vitesse ' +
