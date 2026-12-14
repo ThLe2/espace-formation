@@ -243,6 +243,15 @@ table.books td.act{text-align:right}
 .j-faits{margin-top:.5rem}
 .j-apercu{text-align:center;font-variant-numeric:tabular-nums;font-style:italic}.j-faits summary{cursor:pointer}
 .btn-mini.j-pre{border-color:var(--prune);color:var(--prune-fonce);font-weight:700}
+.btn-mini.j-choisi{background:var(--prune);border-color:var(--prune);color:#fff}
+.btn-mini.j-a-valider{background:var(--prune);border-color:var(--prune);color:#fff}
+.j-vues{display:flex;gap:.4rem;margin-bottom:.8rem}.j-vues .btn-mini.actif{background:var(--prune-clair);border-color:var(--prune);color:var(--prune-fonce);font-weight:700}
+.j-nav{display:flex;gap:.5rem;align-items:center;flex-wrap:wrap;margin:.6rem 0 1rem}.j-nav select{flex:1;min-width:14rem;max-width:30rem}
+.j-com{display:block;margin-top:.6rem;font-size:.9rem;text-transform:none;letter-spacing:normal;color:inherit}
+textarea.j-txt{width:100%;margin-top:.3rem;font-size:.86rem;min-height:0;height:auto}
+.j-comd{margin-top:.5rem}.j-comd summary{cursor:pointer;font-size:.86rem;color:var(--prune-fonce)}
+.j-rendu{padding-top:.8rem;padding-bottom:.8rem}
+.j-global{border-color:var(--prune)}
 </style>
 </head>
 <body>
@@ -295,7 +304,7 @@ table.books td.act{text-align:right}
     <section id="vue-journee" hidden>
       <div class="carte">
         <div class="j-tete">
-          <div><h2>Ma journée</h2><p class="sub" style="margin:0">Suivez la séance, corrigez les réponses rédigées question par question, puis validez le bilan.</p></div>
+          <div><h2>Ma journée</h2><p class="sub" style="margin:0">Suivez la séance, corrigez les travaux stagiaire par stagiaire (ou question par question), puis validez le bilan.</p></div>
           <select id="j-seance" aria-label="Séance"></select>
         </div>
         <div class="j-etapes" id="j-etapes" role="group" aria-label="Étapes de la séance">
@@ -1065,7 +1074,8 @@ table.books td.act{text-align:right}
      points est présentée au formateur ; en dehors, elle est jugée sûre. */
   var ZONE_DOUTE_BAS = 0.25, ZONE_DOUTE_HAUT = 0.75;
   var MOTIF_LOT = 'Pré-note validée par le formateur';
-  var J = { seance: null, etape: 'suivi', items: [], libs: {}, charge: null };
+  var J = { seance: null, etape: 'suivi', items: [], libs: {}, charge: null,
+            vue: 'stagiaire', stag: null, coms: { rendu: {}, global: {} }, brouillons: {} };
 
   function jSeances() {
     var auj = aujourdhui();
@@ -1102,8 +1112,22 @@ table.books td.act{text-align:right}
   function jChoisirSeance() {
     var id = +$('#j-seance').value;
     J.seance = jSeances().filter(function (s) { return s.id === id; })[0];
-    J.etape = 'suivi';
+    J.etape = 'suivi'; J.stag = null; J.brouillons = {};
     jCharger();
+  }
+  /* 14/12/2026 : commentaires du formateur (par rendu et global), dans
+     eval.commentaires_formateur ; le global est repris dans le Bilan. */
+  function jChargerCommentaires() {
+    J.coms = { rendu: {}, global: {} };
+    if (!MATRICE.length) return Promise.resolve();
+    var m = MATRICE[0];
+    return lire('eval', 'commentaires_formateur?select=stagiaire_id,tentative_id,texte&groupe_id=eq.' + m.groupe_id + '&da_id=eq.' + m.da_id)
+      .then(function (rows) {
+        (rows || []).forEach(function (c) {
+          if (c.tentative_id) J.coms.rendu[c.tentative_id] = c.texte; else J.coms.global[c.stagiaire_id] = c.texte;
+        });
+      })
+      .catch(function () { /* table absente : les commentaires ne s'affichent pas, le reste fonctionne */ });
   }
   /* Données du couple groupe / module de la séance : la matrice des notes
      (eval.v_notes_etape) et le détail des copies notées. */
@@ -1129,8 +1153,9 @@ table.books td.act{text-align:right}
           Object.keys(r.libs || {}).forEach(function (k) { libs[k] = r.libs[k]; });
         });
         J.libs = libs; J.items = jItems(copies);
-        jDessiner();
+        return jChargerCommentaires();
       })
+      .then(function () { jDessiner(); })
       .catch(function (e) { $('#j-contenu').innerHTML = '<div class="message err">' + echappe(e.message) + '</div>'; });
     return J.charge;
   }
@@ -1142,7 +1167,7 @@ table.books td.act{text-align:right}
         if (!estRedigee(d) || estAutonome(d)) return;
         var rc = c.corr[d.question], pts = Number(d.points) || 1, note = noteQuestion(d, rc);
         var modele = texteBrut(d.explication || '').replace(/^Réponse modèle\s*:\s*/, '');
-        var it = { tent: r.tentative_id, ref: d.question, num: k + 1, rang: r.rang, etape: r.etape_titre,
+        var it = { tent: r.tentative_id, sid: r.stagiaire_id, ref: d.question, num: k + 1, rang: r.rang, etape: r.etape_titre,
                    nom: r.nom + ' ' + r.prenom, d: d, rc: rc, dg: c.diag[d.question], pts: pts, note: note,
                    modele: modele, alertes: [] };
         var sm = similitude(trigrammes(d.donnee.texte), trigrammes(modele));
@@ -1225,8 +1250,152 @@ table.books td.act{text-align:right}
     Promise.all([pLive, pBil]).then(function (r) { dessiner(r[0], r[1]); });
   }
 
-  /* ---- 2. À corriger : question par question ---- */
+  /* ---- 2. À corriger ----
+     14/12/2026 : deux vues. « Par stagiaire » (par défaut, demandée par les
+     formateurs) : un stagiaire à la fois, ses rendus dans l'ordre du parcours,
+     un commentaire facultatif après chaque rendu et un commentaire global à la
+     fin, repris dans le Bilan. « Par question » : la vue de groupe d'origine.
+     Une note se choisit puis se valide : rien n'est enregistré au clic. */
   function jCorriger(doutes) {
+    var z = $('#j-contenu');
+    var bascule = '<div class="j-vues" role="group" aria-label="Affichage">' +
+      '<button class="btn-mini' + (J.vue === 'stagiaire' ? ' actif' : '') + '" data-jvue="stagiaire">Par stagiaire</button>' +
+      '<button class="btn-mini' + (J.vue === 'question' ? ' actif' : '') + '" data-jvue="question">Par question (groupe)</button></div>';
+    if (J.vue === 'question') jCorrigerQuestions(doutes); else jCorrigerStagiaire(doutes);
+    z.insertAdjacentHTML('afterbegin', bascule);
+    Array.prototype.forEach.call(z.querySelectorAll('[data-jvue]'), function (b) {
+      b.addEventListener('click', function () { J.vue = b.dataset.jvue; jDessiner(); });
+    });
+  }
+  function jStagiaires() {
+    var vus = {}, l = [];
+    MATRICE.forEach(function (r) {
+      if (r.sorti || vus[r.stagiaire_id]) return;
+      vus[r.stagiaire_id] = true;
+      l.push({ id: r.stagiaire_id, nom: r.nom + ' ' + r.prenom });
+    });
+    l.forEach(function (s) {
+      var its = J.items.filter(function (i) { return i.sid === s.id; });
+      s.reste = its.filter(function (i) { return i.statut !== 'fait'; }).length;
+      s.rendus = MATRICE.filter(function (r) { return r.stagiaire_id === s.id && r.tentative_id; }).length;
+    });
+    return l;
+  }
+  function jCorrigerStagiaire(doutes) {
+    var z = $('#j-contenu'), stags = jStagiaires();
+    if (!stags.length) { z.innerHTML = '<p class="muted">Aucun stagiaire pour cette séance.</p>'; return; }
+    if (!J.stag || !stags.some(function (s) { return s.id === J.stag; })) {
+      var premier = stags.filter(function (s) { return s.reste; })[0] || stags[0];
+      J.stag = premier.id;
+    }
+    var idx = stags.map(function (s) { return s.id; }).indexOf(J.stag), st = stags[idx];
+    var m = MATRICE[0];
+    var h = '<div class="metriques">' + metrique('Stagiaires restant à corriger', stags.filter(function (s) { return s.reste; }).length) +
+            metrique('Réponses à revoir (groupe)', jReste()) + '</div><div id="j-msg"></div>' +
+      '<div class="j-nav"><button class="btn-mini" data-jnav="-1"' + (idx > 0 ? '' : ' disabled') + '>← Précédent</button>' +
+      '<select id="j-stag" aria-label="Stagiaire">' + stags.map(function (s) {
+        return '<option value="' + echappe(s.id) + '"' + (s.id === J.stag ? ' selected' : '') + '>' + echappe(s.nom) +
+          (s.reste ? ' · ' + s.reste + ' à revoir' : s.rendus ? ' ✓' : ' · aucun rendu') + '</option>'; }).join('') + '</select>' +
+      '<button class="btn-mini" data-jnav="1"' + (idx < stags.length - 1 ? '' : ' disabled') + '>Suivant →</button></div>';
+    var rendus = MATRICE.filter(function (r) { return r.stagiaire_id === J.stag && r.tentative_id; })
+                        .sort(function (a, b2) { return a.rang - b2.rang; });
+    var nonRemis = MATRICE.filter(function (r) { return r.stagiaire_id === J.stag && !r.tentative_id && r.evalue; });
+    if (!rendus.length) h += '<p class="muted">Aucun rendu de ' + echappe(st.nom) + ' pour cette séance.</p>';
+    rendus.forEach(function (r) {
+      var its = J.items.filter(function (i) { return i.tent === r.tentative_id; }).sort(function (a, b2) { return a.num - b2.num; });
+      var sr = its.filter(function (i) { return i.statut === 'sur'; });
+      var res = r.score_auto != null && r.bareme_total ? nombre(r.score_auto) + ' / ' + nombre(r.bareme_total) : '';
+      var bc = 'r' + r.tentative_id;
+      h += '<div class="carte j-rendu">' +
+        '<div class="redac-tete"><strong>' + echappe(r.etape_titre) + '</strong><span>' +
+          (r.evalue ? '<span class="etat neutre">évalué</span> ' : '') + (res ? '<span class="muted">' + res + '</span>' : '') + '</span></div>' +
+        (its.length ? its.map(function (i) { return jCarte(i, true); }).join('') : '<p class="muted" style="font-size:.84rem;margin:.3rem 0">Questions à choix, corrigées automatiquement.</p>') +
+        (sr.length ? '<div class="j-lot"><span>' + sr.length + ' pré-note' + (sr.length > 1 ? 's' : '') + ' sûre' + (sr.length > 1 ? 's' : '') + ' sur ce rendu</span>' +
+          '<button class="btn-mini" data-jlotrendu="' + r.tentative_id + '">Valider ' + (sr.length > 1 ? 'les ' + sr.length + ' pré-notes' : 'la pré-note') + '</button></div>' : '') +
+        '<details class="j-comd"' + (J.coms.rendu[r.tentative_id] || J.brouillons[bc] ? ' open' : '') + '>' +
+          '<summary>Commentaire sur ce rendu <span class="muted">(facultatif)</span></summary>' +
+          '<textarea class="j-txt" rows="2" aria-label="Commentaire sur ce rendu" data-jcom="' + bc + '" data-jtent="' + r.tentative_id + '">' +
+          echappe(J.brouillons[bc] != null ? J.brouillons[bc] : (J.coms.rendu[r.tentative_id] || '')) + '</textarea>' +
+          '<div class="actions" style="margin-top:.3rem"><button class="btn-mini" data-jcomenr="' + bc + '">Enregistrer le commentaire</button>' +
+          (J.coms.rendu[r.tentative_id] ? ' <span class="etat ok" style="font-size:.7rem">enregistré</span>' : '') + '</div></details>' +
+        '</div>';
+    });
+    if (nonRemis.length) h += '<p class="muted">Non remis : ' + nonRemis.map(function (r) { return echappe(r.etape_titre); }).join(' · ') + '</p>';
+    var bg = 'g' + J.stag;
+    h += '<div class="carte j-global"><label class="j-com"><strong>Commentaire global sur ' + echappe(st.nom) + '</strong>' +
+      '<span class="muted" style="display:block;font-size:.82rem">Repris en tête du commentaire proposé à l\'étape 3. Bilan, avant les constats automatiques.</span>' +
+      '<textarea class="j-txt" rows="4" data-jcom="' + bg + '">' + echappe(J.brouillons[bg] != null ? J.brouillons[bg] : (J.coms.global[J.stag] || '')) + '</textarea></label>' +
+      '<div class="actions" style="margin-top:.3rem"><button class="btn" data-jcomenr="' + bg + '">Enregistrer le commentaire global</button>' +
+      (J.coms.global[J.stag] ? ' <span class="etat ok" style="font-size:.7rem">enregistré</span>' : '') +
+      (idx < stags.length - 1 ? ' <button class="btn btn-secondaire" data-jnav="1">Stagiaire suivant →</button>' : '') + '</div></div>';
+    z.innerHTML = h;
+    jBrancherCartes(z);
+    $('#j-stag').addEventListener('change', function () { J.stag = this.value; jDessiner(); window.scrollTo(0, 0); });
+    Array.prototype.forEach.call(z.querySelectorAll('[data-jnav]'), function (b) {
+      b.addEventListener('click', function () {
+        var n = stags[idx + Number(b.dataset.jnav)]; if (!n) return;
+        J.stag = n.id; jDessiner(); $('#j-contenu').scrollIntoView({ behavior: 'smooth' });
+      });
+    });
+    Array.prototype.forEach.call(z.querySelectorAll('textarea[data-jcom]'), function (t) {
+      t.addEventListener('input', function () { J.brouillons[t.dataset.jcom] = t.value; });
+    });
+    Array.prototype.forEach.call(z.querySelectorAll('[data-jcomenr]'), function (b) {
+      b.addEventListener('click', function () {
+        var t = z.querySelector('textarea[data-jcom="' + b.dataset.jcomenr + '"]'), tent = t.dataset.jtent ? Number(t.dataset.jtent) : null;
+        b.disabled = true; var lib = b.textContent; b.textContent = 'Enregistrement…';
+        appeler('eval', 'enregistrer_commentaire', { p_stagiaire: J.stag, p_groupe: m.groupe_id, p_da: m.da_id, p_tentative: tent, p_texte: t.value })
+          .then(function () {
+            var v = String(t.value).trim();
+            if (tent) { if (v) J.coms.rendu[tent] = v; else delete J.coms.rendu[tent]; }
+            else { if (v) J.coms.global[J.stag] = v; else delete J.coms.global[J.stag]; }
+            delete J.brouillons[b.dataset.jcomenr];
+            b.disabled = false; b.textContent = lib;
+            var et = b.parentNode.querySelector('.etat');
+            if (v && !et) b.insertAdjacentHTML('afterend', ' <span class="etat ok" style="font-size:.7rem">enregistré</span>');
+            if (!v && et) et.remove();
+            alerte('#j-msg', v ? 'Commentaire enregistré.' : 'Commentaire effacé.', 'ok');
+          })
+          .catch(function (e) { b.disabled = false; b.textContent = lib; alerte('#j-msg', e.message); });
+      });
+    });
+    Array.prototype.forEach.call(z.querySelectorAll('[data-jlotrendu]'), function (b) {
+      b.addEventListener('click', function () {
+        var tent = Number(b.dataset.jlotrendu);
+        jNoter(J.items.filter(function (i) { return i.tent === tent && i.statut === 'sur'; }), null, b, MOTIF_LOT);
+      });
+    });
+  }
+  /* Notes : un bouton (0, moitié, maximum, pré-note) ou la saisie libre
+     choisissent la note ; seul « Valider » l'enregistre, y compris pour une
+     réponse déjà revue. */
+  function jBrancherCartes(z) {
+    Array.prototype.forEach.call(z.querySelectorAll('[data-jnote]'), function (b) {
+      b.addEventListener('click', function () {
+        var cle = b.dataset.jcle, ch = z.querySelector('[data-jchamp="' + cle + '"]');
+        ch.value = b.dataset.jnote;
+        Array.prototype.forEach.call(z.querySelectorAll('[data-jcle="' + cle + '"]'), function (x) { x.classList.toggle('j-choisi', x === b); });
+        var v = z.querySelector('[data-jautre="' + cle + '"]'); v.classList.add('j-a-valider'); v.focus();
+      });
+    });
+    Array.prototype.forEach.call(z.querySelectorAll('[data-jchamp]'), function (ch) {
+      ch.addEventListener('input', function () {
+        var cle = ch.dataset.jchamp;
+        Array.prototype.forEach.call(z.querySelectorAll('[data-jcle="' + cle + '"]'), function (x) { x.classList.remove('j-choisi'); });
+        z.querySelector('[data-jautre="' + cle + '"]').classList.add('j-a-valider');
+      });
+    });
+    Array.prototype.forEach.call(z.querySelectorAll('[data-jautre]'), function (b) {
+      b.addEventListener('click', function () {
+        var ch = z.querySelector('[data-jchamp="' + b.dataset.jautre + '"]'), v = String(ch.value).replace(',', '.');
+        var it = jItem(b.dataset.jautre);
+        if (v === '' || isNaN(Number(v))) { alerte('#j-msg', 'Choisissez ou saisissez une note, puis validez.'); ch.focus(); return; }
+        if (Number(v) < 0 || Number(v) > it.pts) { alerte('#j-msg', 'La note va de 0 à ' + nombre(it.pts) + '.'); ch.focus(); return; }
+        jNoter([it], Number(v), b, null);
+      });
+    });
+  }
+  function jCorrigerQuestions(doutes) {
     var z = $('#j-contenu'), parQ = {}, ordre = [];
     J.items.forEach(function (i) {
       var k = i.rang + '|' + i.ref;
@@ -1263,16 +1432,7 @@ table.books td.act{text-align:right}
         '</div>';
     });
     z.innerHTML = h;
-    Array.prototype.forEach.call(z.querySelectorAll('[data-jnote]'), function (b) {
-      b.addEventListener('click', function () { jNoter([jItem(b.dataset.jcle)], Number(b.dataset.jnote), b, null); });
-    });
-    Array.prototype.forEach.call(z.querySelectorAll('[data-jautre]'), function (b) {
-      b.addEventListener('click', function () {
-        var ch = z.querySelector('[data-jchamp="' + b.dataset.jautre + '"]'), v = String(ch.value).replace(',', '.');
-        if (v === '' || isNaN(Number(v))) { alerte('#j-msg', 'Saisissez une note.'); ch.focus(); return; }
-        jNoter([jItem(b.dataset.jautre)], Number(v), b, null);
-      });
-    });
+    jBrancherCartes(z);
     Array.prototype.forEach.call(z.querySelectorAll('[data-jvoir]'), function (b) {
       b.addEventListener('click', function () { var l = z.querySelector('[data-jliste="' + b.dataset.jvoir + '"]'); l.hidden = !l.hidden; });
     });
@@ -1285,24 +1445,29 @@ table.books td.act{text-align:right}
   }
   function jCle(i) { return i.tent + '|' + i.ref; }
   function jItem(cle) { return J.items.filter(function (i) { return jCle(i) === cle; })[0]; }
-  function jCarte(i) {
+  function jCarte(i, enStag) {
     var cle = echappe(jCle(i)), el = elementsQuestion(i.d, i.dg, J.libs[i.ref]);
+    var tete = enStag === true
+      ? '<span><span class="muted">Q' + i.num + ' · ' + nombre(i.pts) + ' pt</span><br><strong>' + forme(i.d.enonce || i.ref) + '</strong></span>'
+      : '<strong>' + echappe(i.nom) + '</strong>';
+    var modele = enStag === true && i.modele ? '<details><summary class="muted" style="font-size:.84rem;cursor:pointer">Réponse modèle</summary>' +
+      '<div class="redac-txt modele" style="margin-top:.3rem">' + forme(i.modele) + '</div></details>' : '';
     var lib = i.statut === 'fait' ? '<span class="etat ok">' + nombre(i.note) + ' / ' + nombre(i.pts) + ' · revue</span>'
             : i.note == null ? '<span class="etat neutre">sans pré-note</span>'
             : '<span class="etat ' + (i.statut === 'sur' ? 'neutre' : 'attention') + '">pré-note ' + nombre(i.note) + ' / ' + nombre(i.pts) + '</span>';
     var vals = [0, i.pts / 2, i.pts];
     return '<div class="redac-carte">' +
-      '<div class="redac-tete"><strong>' + echappe(i.nom) + '</strong>' + lib + '</div>' +
-      '<div class="redac-txt" style="margin:.4rem 0">' + echappe(i.d.donnee.texte || '—') + '</div>' +
+      '<div class="redac-tete">' + tete + lib + '</div>' +
+      '<div class="redac-txt" style="margin:.4rem 0">' + echappe(i.d.donnee.texte || '—') + '</div>' + modele +
       (el.trouves.length ? '<p class="el-ok">✓ ' + el.trouves.map(echappe).join(' · ') + '</p>' : '') +
       (el.manquants.length ? '<p class="el-ko">✗ ' + el.manquants.map(echappe).join(' · ') + '</p>' : '') +
       i.alertes.map(function (a) { return '<p class="redac-alerte">⚠ ' + echappe(a) + '</p>'; }).join('') +
       '<div class="correction-question"><span class="rapides">' +
         vals.map(function (v) { return '<button class="btn-mini' + (i.note != null && Math.abs(v - i.note) < 1e-9 ? ' j-pre' : '') + '" data-jnote="' + v + '" data-jcle="' + cle + '">' + nombre(v) + '</button>'; }).join('') +
         (i.note != null && vals.every(function (v) { return Math.abs(v - i.note) > 1e-9; })
-          ? '<button class="btn-mini j-pre" data-jnote="' + i.note + '" data-jcle="' + cle + '">' + nombre(i.note) + ' · garder</button>' : '') +
-      '</span><label>Autre note<input type="number" min="0" max="' + i.pts + '" step="' + (i.pts / 4) + '" data-jchamp="' + cle + '"></label>' +
-      '<button class="btn-mini" data-jautre="' + cle + '">Valider</button></div></div>';
+          ? '<button class="btn-mini j-pre" data-jnote="' + i.note + '" data-jcle="' + cle + '">' + nombre(i.note) + ' · ' + (i.statut === 'fait' ? 'actuelle' : 'pré-note') + '</button>' : '') +
+      '</span><label>Note retenue<input type="number" min="0" max="' + i.pts + '" step="' + (i.pts / 4) + '" data-jchamp="' + cle + '"></label>' +
+      '<button class="btn-mini" data-jautre="' + cle + '">' + (i.statut === 'fait' ? 'Valider la nouvelle note' : 'Valider') + '</button></div></div>';
   }
   /* Enregistre une note (ou la pré-note de chaque réponse si note = null),
      par la fonction de correction existante ; la dernière fait foi. */
@@ -3801,7 +3966,10 @@ table.books td.act{text-align:right}
      stagiaire absent : rien n'est proposé. */
   function propositionBilan(b, medTemps) {
     var x = b.x || {};
-    if (x.absent) return { n8: null, n12: null, commentaire: 'Absent.', axes: '' };
+    /* 14/12/2026 : le commentaire global saisi dans « À corriger » passe en tête. */
+    var cf = String(b.comFormateur || '').trim();
+    if (cf && !/[.!?…]$/.test(cf)) cf += '.';
+    if (x.absent) return { n8: null, n12: null, commentaire: (cf ? cf + ' ' : '') + 'Absent.', axes: '' };
     var part = b.parcours_total ? b.parcours_valides / b.parcours_total : (b.nb_etapes ? b.nb_remises / b.nb_etapes : 0);
     var exo = b.exo_pct == null ? null : Number(b.exo_pct) / 100;
     var base = exo == null ? part : (part + exo) / 2;
@@ -3833,6 +4001,7 @@ table.books td.act{text-align:right}
     (b.themes || []).slice(0, 3).forEach(function (t) { ax.push('Revoir « ' + t.theme + ' » (' + t.n + ' erreurs)'); });
     if (part < 1) ax.push(reste > 1 ? 'Terminer les ' + reste + ' étapes non validées du parcours' : 'Terminer l\'étape non validée du parcours');
     if (b.copies_rapides) ax.push('Prendre le temps de lire chaque question avant de répondre');
+    if (cf) c.unshift(cf);
     return { n8: n8, n12: n12, commentaire: c.join(' '), axes: ax.join(' ; ') };
   }
   /* Indicateurs calculés côté page à partir de la matrice et des copies :
@@ -3886,10 +4055,13 @@ table.books td.act{text-align:right}
   }
   function chargerBilan() {
     var m = MATRICE[0];
-    return Promise.all([appeler('eval', 'bilan_da', { p_groupe: m.groupe_id, p_da: m.da_id }), indicateursBilan()]).then(function (rr) {
-      var rows = rr[0], ind = rr[1];
+    var pComs = lire('eval', 'commentaires_formateur?select=stagiaire_id,texte&tentative_id=is.null&groupe_id=eq.' + m.groupe_id + '&da_id=eq.' + m.da_id)
+      .catch(function () { return []; });
+    return Promise.all([appeler('eval', 'bilan_da', { p_groupe: m.groupe_id, p_da: m.da_id }), indicateursBilan(), pComs]).then(function (rr) {
+      var rows = rr[0], ind = rr[1], coms = {};
+      (rr[2] || []).forEach(function (c) { coms[c.stagiaire_id] = c.texte; });
       rows = (rows || []).filter(function (b) { return !(ind[b.stagiaire_id] && ind[b.stagiaire_id].sorti); });
-      rows.forEach(function (b) { b.x = ind[b.stagiaire_id] || {}; });
+      rows.forEach(function (b) { b.x = ind[b.stagiaire_id] || {}; b.comFormateur = coms[b.stagiaire_id] || ''; });
       var temps = (rows || []).map(function (b) { return b.temps_s || 0; }).filter(Boolean).sort(function (a, c) { return a - c; });
       var med = temps.length ? temps[Math.floor(temps.length / 2)] : null;
       BILAN = { groupe: m.groupe_id, da: m.da_id, med: med, parStag: {} };
@@ -3915,7 +4087,7 @@ table.books td.act{text-align:right}
   }
   var TEXTE_REGLES_BILAN = 'Propositions : /8 = 6 pour un parcours complet et sérieux (moins si inachevé, bouclé trop vite, ou plus de 3 h sans activité puis rattrapé d\'un trait) — au-delà, à votre appréciation ; ' +
     '/12 = quiz de connaissances /4 + cas pratique /8, avec vos corrections, une évaluation non remise comptant 0. ' +
-    'Le commentaire ne reprend que les faits : complétez-le. Seul ce qui est validé est enregistré ; les stagiaires sortis du groupe n\'apparaissent pas.';
+    'Le commentaire reprend en tête votre commentaire global saisi dans « À corriger », puis les faits relevés : complétez-le. Seul ce qui est validé est enregistré ; les stagiaires sortis du groupe n\'apparaissent pas.';
   var ENTETE_BILAN = '<table class="table-bilan"><tr><th>Stagiaire</th><th>Appréciation du travail réalisé en distanciel — jeux, exercices et implication /8</th>' +
     '<th>Évaluation de fin de journée — mesure des acquisitions techniques /12</th><th>Note générale /20</th>' +
     '<th>Commentaire global</th><th>Axes d\'amélioration</th><th></th></tr>';
