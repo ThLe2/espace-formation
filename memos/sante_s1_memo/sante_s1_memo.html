@@ -1,0 +1,84 @@
+<!DOCTYPE html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Mémo — Le langage de la santé</title><style>:root{--prune:#8C1E70;--prune-f:#5E1349;--prune-c:#F4E6EE;--gris:#3C3C3C;--trame:#E8DCE5;--fond:#FAF6F8;--accent:#C77BAA}
+*{box-sizing:border-box}body{margin:0;font-family:Arial,Helvetica,sans-serif;color:var(--gris);background:var(--fond);line-height:1.5;font-size:15px}
+.bandeau{background:var(--prune-f);color:#fff;padding:22px 28px}.bandeau .marque{font-size:13px;letter-spacing:.04em;opacity:.85}
+.bandeau h1{margin:4px 0 2px;font-size:24px}.bandeau .sous{font-size:14px;opacity:.9}
+main{max-width:920px;margin:0 auto;padding:22px 24px 40px;background:#fff;min-height:60vh}
+h2{color:var(--prune-f);font-size:18px;border-bottom:2px solid var(--prune);padding-bottom:4px;margin:26px 0 12px;page-break-after:avoid}
+table{border-collapse:collapse;width:100%;margin:8px 0 14px;font-size:14px;page-break-inside:avoid}
+th{background:var(--prune-f);color:#fff;text-align:left;padding:7px 9px}td{border:1px solid var(--trame);padding:7px 9px;vertical-align:top}
+tr:nth-child(even) td{background:var(--fond)}
+ul{margin:6px 0 12px;padding-left:22px}li{margin:3px 0}
+.encadre{border-left:5px solid var(--prune);background:var(--prune-c);padding:10px 14px;margin:14px 0;page-break-inside:avoid}
+.encadre b.t{display:block;color:var(--prune-f);margin-bottom:3px}
+.formule{background:var(--prune-f);color:#fff;border-radius:6px;padding:12px 16px;margin:12px 0;font-family:Georgia,serif;font-size:16px;text-align:center}
+.cas{border:1px solid var(--trame);border-radius:6px;padding:12px 16px 6px;margin:16px 0;page-break-inside:avoid}
+.cas h3{margin:0 0 6px;font-size:16px;color:var(--prune-f)}.cas h3 span{display:inline-block;background:var(--prune);color:#fff;border-radius:50%;width:24px;height:24px;text-align:center;line-height:24px;font-size:13px;margin-right:8px}
+.cas .enonce{font-style:italic;margin:0 0 8px}.cas ol,.cas ul{margin:4px 0 8px}
+.resultat{background:var(--prune-c);border-radius:4px;padding:7px 11px;font-weight:700;color:var(--prune-f);margin:6px 0 10px}
+.comm{font-size:14px;margin:6px 0 10px}.comm b{color:var(--prune-f)}
+.btn{display:inline-block;background:var(--prune);color:#fff;text-decoration:none;padding:8px 14px;border-radius:4px;font-size:14px;margin:4px 0 8px}
+.btn:hover{background:var(--prune-f)}
+.source{font-size:12px;color:#8A7A85;margin-top:22px}
+footer{text-align:center;font-size:11px;color:#8A7A85;padding:14px}
+@media print{.btn{display:none}body{background:#fff}main{padding:0}}
+@page{size:A4;margin:16mm 14mm 18mm}</style></head><body>
+<div class="bandeau"><div class="marque">TMK Performances</div><h1>Mémo — Le langage de la santé</h1><div class="sous">Les fondamentaux de la santé · Séquence 1</div></div>
+<main><a class="btn" href="sante_s1_memo.pdf" download>Télécharger en PDF</a>
+
+<p>Un décompte de remboursement se lit avec une dizaine de mots. Les confondre, c'est donner au client une explication fausse. Cette fiche reprend ceux qui reviennent dans chaque calcul.</p>
+<h2>1 · Les quatre montants d'un remboursement</h2>
+<table><tr><th>Terme</th><th>Ce que c'est</th></tr>
+<tr><td><b>Base de remboursement</b></td><td>Le tarif de référence fixé par l'Assurance maladie pour un acte. Elle s'appelle <i>tarif de convention</i> chez un praticien conventionné et <i>tarif d'autorité</i> chez un praticien non conventionné. Ce n'est pas un prix : elle ne suit pas les honoraires.</td></tr>
+<tr><td><b>Taux de remboursement</b></td><td>La part de la base prise en charge par la Sécurité sociale. Il dépend de l'acte, jamais du contrat du patient.</td></tr>
+<tr><td><b>Ticket modérateur</b></td><td>La part de la base qui reste après le remboursement de la Sécurité sociale : base − base × taux.</td></tr>
+<tr><td><b>Dépassement d'honoraires</b></td><td>Ce que le praticien facture au-delà de la base. La Sécurité sociale ne le rembourse jamais.</td></tr></table>
+<div class="formule">Montant payé = base de remboursement + dépassement d'honoraires</div>
+<h2>2 · Les sommes que rien ne rembourse</h2>
+<table><tr><th>Terme</th><th>Ce que c'est</th></tr>
+<tr><td><b>Participation forfaitaire</b></td><td>Retenue de <span data-x="sante_participation_forfaitaire" data-f="eu">2 €</span> sur chaque consultation ou acte d'un médecin et sur chaque analyse de biologie.</td></tr>
+<tr><td><b>Franchise médicale</b></td><td>Retenue sur les médicaments, les actes des auxiliaires médicaux (infirmier, kinésithérapeute…) et les transports sanitaires.</td></tr>
+<tr><td><b>Majoration hors parcours</b></td><td>Réduction du remboursement quand l'assuré ne passe pas par son médecin traitant (séquence 2).</td></tr></table>
+<p>Ces trois sommes sont déduites des remboursements. Un <b>contrat responsable</b> n'a pas le droit de les rembourser.</p>
+<h2>3 · Le contrat santé et ses mots</h2>
+<ul><li><b>Contrat responsable</b> : contrat qui respecte un cahier des charges (prise en charge du ticket modérateur, du forfait journalier hospitalier et du panier 100 % santé ; interdiction de rembourser les sommes ci-dessus). Presque tous les contrats le sont, pour des raisons fiscales.</li>
+<li><b>Contrat solidaire</b> : contrat qui ne tient pas compte de l'état de santé de l'assuré (pas de questionnaire médical).</li>
+<li><b>Reste à charge</b> : ce que le patient paie finalement, une fois la Sécurité sociale et le contrat passés.</li>
+<li><b>Forfait journalier hospitalier</b> : <span data-x="sante_forfait_journalier_hospitalier" data-f="eu">23 €</span> par jour d'hospitalisation, à la charge du patient, que le contrat responsable doit couvrir sans limitation de durée.</li></ul>
+<h2>4 · Les documents et les sigles</h2>
+<ul><li><b>Feuille de soins</b> : le document transmis à la caisse pour être remboursé. <b>Décompte</b> : le relevé qui détaille ce qui a été remboursé.</li>
+<li><b>Tiers payant</b> : le patient n'avance pas la part prise en charge.</li>
+<li><b>SMR</b> (service médical rendu) : il fixe le taux de remboursement d'un médicament.</li>
+<li><b>ALD</b> (affection de longue durée) : les soins en rapport avec l'affection sont pris en charge à <span data-x="sante_taux_ald_exoneration" data-f="p">100 %</span> de la base.</li></ul>
+<div class="encadre"><b class="t">À retenir</b><ul><li>Le taux s'applique toujours à la base, jamais au montant payé.</li><li>Ticket modérateur et dépassement sont deux choses différentes : le premier est dans la base, le second au-dessus.</li><li>Participation forfaitaire, franchises et majoration hors parcours restent toujours à la charge du patient.</li></ul></div>
+
+<p class="source">Montants et taux calculés à l'ouverture de la page (<span id="src">valeurs embarquées</span>).</p></main>
+<footer>TMK Performances - N° Siret : 49841924100027 - Code NAF : 8559A</footer>
+<script>
+const SB_URL="https://ibkvyjlglwufxvzxnysa.supabase.co", SB_KEY="sb_publishable_xUfZHSOHf4TnBRRyzU_qJA_TcXIMSKX", P={"sante_forfait_journalier_hospitalier": 23.0, "sante_participation_forfaitaire": 2.0, "sante_taux_ald_exoneration": 1.0};
+let SOURCE='valeurs embarquées';
+const fr=(x,d)=>Number(x).toLocaleString('fr-FR',{minimumFractionDigits:d,maximumFractionDigits:d});
+const ent=x=>Math.abs(x-Math.round(x))<1e-9;
+const F={e0:x=>fr(Math.round(x),0)+' €',e2:x=>fr(x,2)+' €',eu:x=>(ent(x)?fr(x,0):fr(x,2))+' €',n:x=>ent(x)?fr(x,0):fr(x,2),
+ p:x=>{const v=+(x*100).toFixed(4);return (ent(v)?fr(v,0):Number(v).toLocaleString('fr-FR',{maximumFractionDigits:2}))+' %';},
+ pt:x=>{const v=+(x*100).toFixed(4);return (ent(v)?fr(v,0):fr(v,2))+' points';}};
+const round=(x,d=0)=>Math.round(x*10**d)/10**d, least=Math.min, greatest=Math.max;
+function calculer(){
+  document.querySelectorAll('[data-x]').forEach(el=>{
+    try{const f=new Function(...Object.keys(P),'round','least','greatest','return ('+el.dataset.x+');');
+        el.textContent=(F[el.dataset.f]||F.n)(f(...Object.values(P),round,least,greatest));}catch(e){el.textContent='—';}
+  });
+  const s=document.getElementById('src'); if(s) s.textContent=SOURCE;
+}
+async function charger(){
+  calculer();
+  try{
+    const r=await fetch(SB_URL+'/rest/v1/parametres_sante?select=cle,valeur&apikey='+encodeURIComponent(SB_KEY));
+    if(!r.ok) throw 0; let n=0;
+    (await r.json()).forEach(o=>{ if(o.cle in P && o.valeur!==null){P[o.cle]=Number(o.valeur);n++;} });
+    if(n) SOURCE='valeurs en vigueur, lues dans les paramètres santé';
+  }catch(e){}
+  calculer();
+}
+charger();
+</script></body></html>

@@ -1,0 +1,84 @@
+<!DOCTYPE html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Mémo — Les bases, les taux et les secteurs d'exercice</title><style>:root{--prune:#8C1E70;--prune-f:#5E1349;--prune-c:#F4E6EE;--gris:#3C3C3C;--trame:#E8DCE5;--fond:#FAF6F8;--accent:#C77BAA}
+*{box-sizing:border-box}body{margin:0;font-family:Arial,Helvetica,sans-serif;color:var(--gris);background:var(--fond);line-height:1.5;font-size:15px}
+.bandeau{background:var(--prune-f);color:#fff;padding:22px 28px}.bandeau .marque{font-size:13px;letter-spacing:.04em;opacity:.85}
+.bandeau h1{margin:4px 0 2px;font-size:24px}.bandeau .sous{font-size:14px;opacity:.9}
+main{max-width:920px;margin:0 auto;padding:22px 24px 40px;background:#fff;min-height:60vh}
+h2{color:var(--prune-f);font-size:18px;border-bottom:2px solid var(--prune);padding-bottom:4px;margin:26px 0 12px;page-break-after:avoid}
+table{border-collapse:collapse;width:100%;margin:8px 0 14px;font-size:14px;page-break-inside:avoid}
+th{background:var(--prune-f);color:#fff;text-align:left;padding:7px 9px}td{border:1px solid var(--trame);padding:7px 9px;vertical-align:top}
+tr:nth-child(even) td{background:var(--fond)}
+ul{margin:6px 0 12px;padding-left:22px}li{margin:3px 0}
+.encadre{border-left:5px solid var(--prune);background:var(--prune-c);padding:10px 14px;margin:14px 0;page-break-inside:avoid}
+.encadre b.t{display:block;color:var(--prune-f);margin-bottom:3px}
+.formule{background:var(--prune-f);color:#fff;border-radius:6px;padding:12px 16px;margin:12px 0;font-family:Georgia,serif;font-size:16px;text-align:center}
+.cas{border:1px solid var(--trame);border-radius:6px;padding:12px 16px 6px;margin:16px 0;page-break-inside:avoid}
+.cas h3{margin:0 0 6px;font-size:16px;color:var(--prune-f)}.cas h3 span{display:inline-block;background:var(--prune);color:#fff;border-radius:50%;width:24px;height:24px;text-align:center;line-height:24px;font-size:13px;margin-right:8px}
+.cas .enonce{font-style:italic;margin:0 0 8px}.cas ol,.cas ul{margin:4px 0 8px}
+.resultat{background:var(--prune-c);border-radius:4px;padding:7px 11px;font-weight:700;color:var(--prune-f);margin:6px 0 10px}
+.comm{font-size:14px;margin:6px 0 10px}.comm b{color:var(--prune-f)}
+.btn{display:inline-block;background:var(--prune);color:#fff;text-decoration:none;padding:8px 14px;border-radius:4px;font-size:14px;margin:4px 0 8px}
+.btn:hover{background:var(--prune-f)}
+.source{font-size:12px;color:#8A7A85;margin-top:22px}
+footer{text-align:center;font-size:11px;color:#8A7A85;padding:14px}
+@media print{.btn{display:none}body{background:#fff}main{padding:0}}
+@page{size:A4;margin:16mm 14mm 18mm}</style></head><body>
+<div class="bandeau"><div class="marque">TMK Performances</div><h1>Mémo — Les bases, les taux et les secteurs d'exercice</h1><div class="sous">Les fondamentaux de la santé · Séquence 4</div></div>
+<main><a class="btn" href="sante_s4_memo.pdf" download>Télécharger en PDF</a>
+
+<p>Quatre questions avant tout calcul : de quel acte s'agit-il, dans quel secteur exerce le praticien, adhère-t-il à l'OPTAM, et le parcours a-t-il été respecté ?</p>
+<h2>1 · Les secteurs d'exercice</h2>
+<table><tr><th>Secteur</th><th>Honoraires</th><th>Base généraliste</th><th>Base spécialiste</th></tr>
+<tr><td>Secteur 1</td><td>Opposables : le patient paie la base</td><td><span data-x="sante_br_generaliste_s1" data-f="eu">30 €</span></td><td><span data-x="sante_br_specialiste_s1" data-f="eu">31,50 €</span></td></tr>
+<tr><td>Secteur 2, adhérent à l'OPTAM</td><td>Libres, avec engagement de modération</td><td><span data-x="sante_br_generaliste_optam" data-f="eu">30 €</span></td><td><span data-x="sante_br_specialiste_optam" data-f="eu">31,50 €</span></td></tr>
+<tr><td>Secteur 2, non adhérent</td><td>Libres</td><td><span data-x="sante_br_generaliste_non_optam" data-f="eu">23 €</span></td><td><span data-x="sante_br_specialiste_non_optam" data-f="eu">23 €</span></td></tr>
+<tr><td>Non conventionné</td><td>Libres ; la base est le tarif d'autorité</td><td><span data-x="sante_tarif_autorite_generaliste" data-f="eu">0,61 €</span></td><td><span data-x="sante_tarif_autorite_specialiste" data-f="eu">1,22 €</span></td></tr></table>
+<p>L'adhésion à l'<b>OPTAM</b> a deux effets : une base plus favorable, et un contrat responsable qui n'est pas plafonné sur les dépassements.</p>
+<h2>2 · Le taux dépend de l'acte</h2>
+<table><tr><th>Nature de l'acte</th><th>Taux</th></tr>
+<tr><td>Consultation d'un médecin, dans le parcours</td><td><span data-x="sante_taux_consultation_parcours" data-f="p">70 %</span></td></tr>
+<tr><td>Analyses de biologie, actes d'auxiliaires médicaux</td><td><span data-x="sante_taux_analyses_labo" data-f="p">60 %</span></td></tr>
+<tr><td>Médicament à SMR majeur ou important / modéré / faible</td><td><span data-x="sante_taux_medicament_smr_majeur" data-f="p">65 %</span> / <span data-x="sante_taux_medicament_smr_modere" data-f="p">30 %</span> / <span data-x="sante_taux_medicament_smr_faible" data-f="p">15 %</span></td></tr>
+<tr><td>Médicament irremplaçable et coûteux</td><td><span data-x="sante_taux_medicament_irremplacable" data-f="p">100 %</span></td></tr>
+<tr><td>Soins et prothèses dentaires</td><td><span data-x="sante_taux_dentaire" data-f="p">60 %</span></td></tr>
+<tr><td>Optique, appareillage, aides auditives</td><td><span data-x="sante_taux_optique_appareillage" data-f="p">60 %</span></td></tr>
+<tr><td>Transport sanitaire prescrit</td><td><span data-x="sante_taux_transport" data-f="p">55 %</span></td></tr>
+<tr><td>Frais de séjour hospitalier / séjour avec acte lourd</td><td><span data-x="sante_taux_hospitalisation_sejour" data-f="p">80 %</span> / <span data-x="sante_taux_hospitalisation_actes_lourds" data-f="p">100 %</span></td></tr></table>
+<h2>3 · Le calcul</h2>
+<div class="formule">Versé par la Sécurité sociale = base × taux − participation forfaitaire</div>
+<div class="cas"><h3><span>1</span>Même prix, deux praticiens : spécialiste payé <span data-x="sante_honoraire_ex_specialiste_optam" data-f="eu">55 €</span></h3>
+<ul><li>Adhérent OPTAM : base <span data-x="sante_br_specialiste_optam" data-f="eu">31,50 €</span>, versé <span data-x="round(sante_br_specialiste_optam*sante_taux_consultation_parcours,2)-sante_participation_forfaitaire" data-f="e2">20,05 €</span>, reste <span data-x="sante_honoraire_ex_specialiste_optam-(round(sante_br_specialiste_optam*sante_taux_consultation_parcours,2)-sante_participation_forfaitaire)" data-f="e2">34,95 €</span></li>
+<li>Non adhérent : base <span data-x="sante_br_specialiste_non_optam" data-f="eu">23 €</span>, versé <span data-x="round(sante_br_specialiste_non_optam*sante_taux_consultation_parcours,2)-sante_participation_forfaitaire" data-f="e2">14,10 €</span>, reste <span data-x="sante_honoraire_ex_specialiste_optam-(round(sante_br_specialiste_non_optam*sante_taux_consultation_parcours,2)-sante_participation_forfaitaire)" data-f="e2">40,90 €</span></li></ul>
+<p class="comm">Restes à charge avant contrat santé. Pour un même prix payé, la non-adhésion coûte <span data-x="round(sante_br_specialiste_optam*sante_taux_consultation_parcours,2)-round(sante_br_specialiste_non_optam*sante_taux_consultation_parcours,2)" data-f="e2">5,95 €</span> au patient.</p></div>
+<div class="encadre"><b class="t">À retenir</b><ul><li>La base est un tarif de référence, pas un prix.</li><li>Le taux s'applique à la base, jamais au montant payé.</li><li>Un client « remboursé à 100 % » parle de son contrat, pas de la Sécurité sociale.</li></ul></div>
+
+<p class="source">Montants et taux calculés à l'ouverture de la page (<span id="src">valeurs embarquées</span>).</p></main>
+<footer>TMK Performances - N° Siret : 49841924100027 - Code NAF : 8559A</footer>
+<script>
+const SB_URL="https://ibkvyjlglwufxvzxnysa.supabase.co", SB_KEY="sb_publishable_xUfZHSOHf4TnBRRyzU_qJA_TcXIMSKX", P={"sante_br_generaliste_non_optam": 23.0, "sante_br_generaliste_optam": 30.0, "sante_br_generaliste_s1": 30.0, "sante_br_specialiste_non_optam": 23.0, "sante_br_specialiste_optam": 31.5, "sante_br_specialiste_s1": 31.5, "sante_honoraire_ex_specialiste_optam": 55.0, "sante_participation_forfaitaire": 2.0, "sante_tarif_autorite_generaliste": 0.61, "sante_tarif_autorite_specialiste": 1.22, "sante_taux_analyses_labo": 0.6, "sante_taux_consultation_parcours": 0.7, "sante_taux_dentaire": 0.6, "sante_taux_hospitalisation_actes_lourds": 1.0, "sante_taux_hospitalisation_sejour": 0.8, "sante_taux_medicament_irremplacable": 1.0, "sante_taux_medicament_smr_faible": 0.15, "sante_taux_medicament_smr_majeur": 0.65, "sante_taux_medicament_smr_modere": 0.3, "sante_taux_optique_appareillage": 0.6, "sante_taux_transport": 0.55};
+let SOURCE='valeurs embarquées';
+const fr=(x,d)=>Number(x).toLocaleString('fr-FR',{minimumFractionDigits:d,maximumFractionDigits:d});
+const ent=x=>Math.abs(x-Math.round(x))<1e-9;
+const F={e0:x=>fr(Math.round(x),0)+' €',e2:x=>fr(x,2)+' €',eu:x=>(ent(x)?fr(x,0):fr(x,2))+' €',n:x=>ent(x)?fr(x,0):fr(x,2),
+ p:x=>{const v=+(x*100).toFixed(4);return (ent(v)?fr(v,0):Number(v).toLocaleString('fr-FR',{maximumFractionDigits:2}))+' %';},
+ pt:x=>{const v=+(x*100).toFixed(4);return (ent(v)?fr(v,0):fr(v,2))+' points';}};
+const round=(x,d=0)=>Math.round(x*10**d)/10**d, least=Math.min, greatest=Math.max;
+function calculer(){
+  document.querySelectorAll('[data-x]').forEach(el=>{
+    try{const f=new Function(...Object.keys(P),'round','least','greatest','return ('+el.dataset.x+');');
+        el.textContent=(F[el.dataset.f]||F.n)(f(...Object.values(P),round,least,greatest));}catch(e){el.textContent='—';}
+  });
+  const s=document.getElementById('src'); if(s) s.textContent=SOURCE;
+}
+async function charger(){
+  calculer();
+  try{
+    const r=await fetch(SB_URL+'/rest/v1/parametres_sante?select=cle,valeur&apikey='+encodeURIComponent(SB_KEY));
+    if(!r.ok) throw 0; let n=0;
+    (await r.json()).forEach(o=>{ if(o.cle in P && o.valeur!==null){P[o.cle]=Number(o.valeur);n++;} });
+    if(n) SOURCE='valeurs en vigueur, lues dans les paramètres santé';
+  }catch(e){}
+  calculer();
+}
+charger();
+</script></body></html>
