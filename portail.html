@@ -935,6 +935,33 @@ textarea:focus{border-color:var(--prune); outline:none; box-shadow:0 0 0 3px var
     }
     var id = setInterval(tic, 1000); tic();
   }
+  /* Épreuve d'examen (16/12/2026) : regle.duree_min = durée imposée. Le compte
+     à rebours suit l'heure de fin donnée par le serveur (première ouverture) ;
+     à zéro, la copie part telle qu'elle est. Le serveur note une remise tardive. */
+  function demarrerEpreuve(p, e, finir) {
+    var mn = +e.regle.duree_min, form = p.querySelector('form') || p;
+    var duree = mn >= 60 ? Math.floor(mn / 60) + ' h' + (mn % 60 ? ' ' + ('0' + (mn % 60)).slice(-2) : '') : mn + ' minutes';
+    var d = document.createElement('div');
+    d.className = 'chrono';
+    d.innerHTML = '<span class="ch-t">--:--</span><span class="ch-l">Durée de l\'épreuve : ' + duree + '. ' +
+                  'À la fin du temps, votre copie est remise automatiquement, telle qu\'elle est.</span>';
+    form.insertBefore(d, form.firstChild);
+    var t = d.querySelector('.ch-t'), fini = false, pret = false;
+    setTimeout(function () { pret = true; tic(); }, 2500);   // laisse le brouillon se recharger
+    function fin() { return e.fin_epreuve || (debutChrono(e) + mn * 60000); }
+    function tic() {
+      if (!document.body.contains(d)) { clearInterval(id); return; }
+      var reste = Math.max(0, Math.round((fin() - (Date.now() + (e.decalage || 0))) / 1000));
+      var h = Math.floor(reste / 3600), m = Math.floor((reste % 3600) / 60), sec = reste % 60;
+      t.textContent = (h ? h + ':' + ('0' + m).slice(-2) : m) + ':' + ('0' + sec).slice(-2);
+      d.classList.toggle('depasse', reste <= 300);
+      if (reste === 0 && pret && !fini) { fini = true; clearInterval(id); finir(); }
+    }
+    var id = setInterval(tic, 1000);
+    e._minuteur = id;
+    if (e._ouverture) e._ouverture.then(tic);
+    tic();
+  }
   /* Badges (07/12/2026) : regle.badges = [{id, nom, icone, texte, si: {score_min,
      temps_max, questions: [refs]}}]. score_min : pourcentage minimal de l'étape ;
      temps_max : minutes depuis l'ouverture ; questions : toutes ces questions
@@ -2521,9 +2548,21 @@ textarea:focus{border-color:var(--prune); outline:none; box-shadow:0 0 0 3px var
      Un échec de cet appel ne bloque rien : la remise reste soumise aux
      contrôles habituels. */
   function marquerOuverture(e) {
-    evalu().rpc('ouvrir_etape', { p_session_id: etat.seance.id, p_etape_ref: e.ref })
-      .then(function (r) { if (r && r.data) e.remise_jusqu_a = r.data.remise_jusqu_a; },
-            function () {});
+    /* Examen (16/12/2026) : le serveur renvoie aussi fin_epreuve, l'heure de fin
+       calculée sur la première ouverture, et son heure (maintenant) pour corriger
+       une horloge de poste décalée. */
+    e._ouverture = evalu().rpc('ouvrir_etape', { p_session_id: etat.seance.id, p_etape_ref: e.ref })
+      .then(function (r) {
+        if (r && r.data) {
+          e.remise_jusqu_a = r.data.remise_jusqu_a;
+          if (r.data.fin_epreuve) {
+            e.fin_epreuve = Date.parse(r.data.fin_epreuve);
+            e.decalage = r.data.maintenant ? Date.parse(r.data.maintenant) - Date.now() : 0;
+          }
+        }
+        return e;
+      }, function () { return e; });
+    return e._ouverture;
   }
 
   /* --- Questionnaire --- */
@@ -2645,6 +2684,13 @@ textarea:focus{border-color:var(--prune); outline:none; box-shadow:0 0 0 3px var
         brancherTri(p);
         suivreBrouillon(p, e, qs, $('#envoyer'));
         var suivi = demarrerSuivi(p);
+        var examen = !!(e.regle && e.regle.duree_min), finAuto = false;
+        if (examen) demarrerEpreuve(p, e, function () {
+          var f = $('#form-qcm'), bt = $('#envoyer');
+          if (!f || (bt && bt.disabled)) return;
+          finAuto = true;
+          if (f.requestSubmit) f.requestSubmit(); else f.dispatchEvent(new Event('submit', { cancelable: true }));
+        });
 
         $('#form-qcm').addEventListener('submit', function (ev) {
           ev.preventDefault();
@@ -2670,6 +2716,14 @@ textarea:focus{border-color:var(--prune); outline:none; box-shadow:0 0 0 3px var
                 ? { index: choix }
                 : (choix.length ? { index: choix[0] } : {});
             }
+          });
+          /* Examen, fin du temps : les questions sans réponse partent comme telles
+             (index -1, « (sans réponse) ») et sont comptées fausses par le serveur. */
+          if (examen && finAuto) qs.forEach(function (q) {
+            var r = reponses[q.ref] || {};
+            if (q.type === 'ouverte' && !String(r.texte || '').trim()) reponses[q.ref] = { texte: '(sans réponse)' };
+            else if (q.type === 'multiple' && !(r.index && r.index.length)) reponses[q.ref] = { index: [-1] };
+            else if (q.type === 'unique' && (r.index === undefined || r.index === null)) reponses[q.ref] = { index: -1 };
           });
           /* Le serveur refuse les copies incompletes ; on le dit ici pour
              que le stagiaire sache OU il lui manque une reponse, plutot
@@ -2726,7 +2780,7 @@ textarea:focus{border-color:var(--prune); outline:none; box-shadow:0 0 0 3px var
           }
 
           b.textContent = 'Envoyer mes réponses';
-          confirmerEnvoi(function () {
+          (examen && finAuto ? function (ok) { ok(); } : confirmerEnvoi)(function () {
           b.textContent = 'Envoi…';
           reponses._suivi = suivi.exporter();
           evalu().rpc('soumettre', {
@@ -2740,6 +2794,17 @@ textarea:focus{border-color:var(--prune); outline:none; box-shadow:0 0 0 3px var
               return;
             }
             effacerBrouillon(e);
+            if (examen) {
+              /* Examen : ni note ni corrigé, un accusé de réception. */
+              if (e._minuteur) clearInterval(e._minuteur);
+              p.innerHTML = tete + '<div class="atelier"><p class="atelier-consigne"><strong>Votre copie a bien été remise.</strong> ' +
+                (finAuto ? 'Le temps de l\'épreuve est écoulé : vos réponses ont été envoyées automatiquement. ' : '') +
+                'Les résultats vous seront communiqués par votre formateur.</p></div>' +
+                '<div class="actions">' + boutonSuivant() + '</div>';
+              brancherSuivant();
+              rafraichirSeance(false);
+              return;
+            }
             afficherResultat(p, tete, premiereLigne(rr.data), qs, e);
             afficherBadges(p, e, premiereLigne(rr.data));
             rafraichirSeance(false);

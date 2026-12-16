@@ -561,6 +561,34 @@ textarea.j-txt{width:100%;margin-top:.3rem;font-size:.86rem;min-height:0;height:
           détracteurs (0 à 6). Ces réponses ne comptent pas dans les notes.</p>
         <div id="detail-satisfaction"></div>
       </div>
+
+      <div class="carte" id="carte-examen">
+        <h2>Examen final IOBSP — copies et livrets</h2>
+        <p class="sub">Épreuve 1 (QCM, 55 questions) et épreuve 2 (questions simples, 45 questions).
+          Les notes tiennent compte des corrections du formateur (synthèse question par question).
+          Résultat « Acquis » quand les bonnes réponses excèdent 70 % (arrêté du 18 juillet 2022, art. 6).
+          Le livret est rempli à partir de votre modèle Word : choisissez-le une fois par séance de travail.</p>
+        <div class="grille">
+          <div><label for="ex-groupe">Groupe</label><select id="ex-groupe"></select></div>
+          <div><label for="ex-lieu">Lieu</label><input type="text" id="ex-lieu" value="Wasquehal"></div>
+          <div><label for="ex-date">Date de l'examen (livret)</label><input type="date" id="ex-date"></div>
+          <div><label for="ex-modele">Modèle de livret (.docx)</label><input type="file" id="ex-modele" accept=".docx"></div>
+        </div>
+        <div class="actions">
+          <button class="btn-mini" id="ex-afficher">Afficher les résultats</button>
+          <button class="btn-mini" id="ex-dates-ouvrir">Dates des séances</button>
+          <button class="btn btn-secondaire" id="ex-tout" disabled>Tout le groupe (.zip)</button>
+        </div>
+        <div id="ex-dates" hidden style="margin-top:.8rem">
+          <h3 style="margin:.2rem 0 .3rem">Dates des séances du groupe</h3>
+          <p class="sub">Reportées dans le tableau « Séances » du livret. Les durées sont celles du modèle et ne changent pas.</p>
+          <div id="ex-dates-table"></div>
+          <div class="actions"><button class="btn-mini" id="ex-dates-enregistrer">Enregistrer les dates</button></div>
+          <div id="ex-dates-msg"></div>
+        </div>
+        <div id="ex-msg"></div>
+        <div id="ex-liste" style="margin-top:.8rem"></div>
+      </div>
     </section>
 
     <section id="vue-copies" hidden>
@@ -1041,6 +1069,7 @@ textarea.j-txt{width:100%;margin-top:.3rem;font-size:.86rem;min-height:0;height:
       $('#carte-copie').hidden = true; copieCourante = null;
     });
     $('#btn-recharger-resultats').addEventListener('click', chargerResultats);
+    brancherExamen();
     Array.prototype.forEach.call(document.querySelectorAll('#r-periode button'), function (b) {
       b.addEventListener('click', function () { choisirPeriode(this.dataset.periode); });
     });
@@ -4194,6 +4223,283 @@ textarea.j-txt{width:100%;margin-top:.3rem;font-size:.86rem;min-height:0;height:
   /* Les polices standard du PDF ne connaissent que le jeu Windows-1252 :
      on remplace le reste (flèches, coches, émojis, espaces fines). */
   var CP1252 = '€‚ƒ„…†‡ˆ‰Š‹ŒŽ‘’“”•–—˜™š›œžŸ';
+  /* =====================================================================
+   * Examen final IOBSP (16/12/2026) : notes des deux épreuves, copies PDF,
+   * livret Word rempli à partir du modèle (contrôles de contenu nommés).
+   * ===================================================================== */
+  var EXAMEN = { lignes: [], copies: {}, dates: {} }, EX_CODES = ['iobsp-examen-qcm', 'iobsp-examen-simples'];
+  /* Lignes du tableau « Séances » du livret IOBSP niveau II. « p » : rang des paragraphes
+     de la cellule Date qui portent une date ; « h » : durées du modèle, fixes. */
+  var EX_MODULES = [
+    { cle: 'm1', titre: '1. Savoirs généraux', debut: '1. savoirs generaux', p: [0], h: ['7 h'] },
+    { cle: 'm2', titre: '2. Connaissances générales du crédit', debut: '2. connaissances generales', p: [0], h: ['2 h'] },
+    { cle: 'm3', titre: '3. Notions générales sur les garanties', debut: '3. notions generales sur les garanties', p: [0], h: ['7 h'] },
+    { cle: 'm4', titre: '4. Notions générales sur les assurances emprunteurs', debut: '4. notions generales sur les assurances', p: [0], h: ['7 h'] },
+    { cle: 'm5', titre: '5. Les règles de bonne conduite — 6. Contrôles et sanctions', debut: '5. les regles de bonne conduite', p: [1], h: ['7 h'] },
+    { cle: 'conso', titre: 'Crédit à la consommation et crédit de trésorerie', debut: 'credit a la consommation', p: [0, 2, 4], h: ['1 h', '7 h', '4 h'] },
+    { cle: 'regroupement', titre: 'Regroupement de crédits', debut: 'regroupement de credit', p: [0, 3], h: ['5 h', '7 h'] },
+    { cle: 'paiement', titre: 'Les services de paiement', debut: 'les services de paiement', p: [0], h: ['6 h'] },
+    { cle: 'immobilier', titre: 'Le crédit immobilier', debut: 'le credit immobilier', p: [0, 2, 4, 6], h: ['7 h', '7 h', '3 h', '3 h'] }
+  ];
+  function exNorm(t) { return String(t || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/\s+/g, ' ').trim(); }
+  function exDateFr(iso) { var d = String(iso || '').split('-'); return d.length === 3 ? d[2] + '/' + d[1] + '/' + d[0] : ''; }
+  function chargerDatesExamen() {
+    var g = $('#ex-groupe').value; EXAMEN.dates = {};
+    if (!g) return Promise.resolve();
+    return appeler('lms', 'dates_seances_examen', { p_groupe: g }).then(function (d) {
+      EXAMEN.dates = d || {}; dessinerDatesExamen();
+    }).catch(function (e) { alerte('#ex-dates-msg', e.message); });
+  }
+  function dessinerDatesExamen() {
+    var h = '<table><thead><tr><th>Thème</th><th>Date</th><th>Durée</th></tr></thead><tbody>';
+    EX_MODULES.forEach(function (m) {
+      var v = EXAMEN.dates[m.cle] || [];
+      m.h.forEach(function (du, k) {
+        h += '<tr>' + (k === 0 ? '<td rowspan="' + m.h.length + '">' + echappe(m.titre) + '</td>' : '') +
+          '<td><input type="date" data-exd="' + m.cle + '" data-k="' + k + '" value="' + echappe(v[k] || '') + '"></td>' +
+          '<td>' + du + '</td></tr>';
+      });
+    });
+    $('#ex-dates-table').innerHTML = h + '</tbody></table>';
+  }
+  function enregistrerDatesExamen() {
+    var g = $('#ex-groupe').value; if (!g) return;
+    var d = {};
+    EX_MODULES.forEach(function (m) { d[m.cle] = m.h.map(function () { return ''; }); });
+    Array.prototype.forEach.call(document.querySelectorAll('#ex-dates-table [data-exd]'), function (i) {
+      d[i.dataset.exd][+i.dataset.k] = i.value || '';
+    });
+    appeler('lms', 'enregistrer_dates_seances_examen', { p_groupe: g, p_dates: d }).then(function () {
+      EXAMEN.dates = d; alerte('#ex-dates-msg', 'Dates enregistrées pour ce groupe.', 'ok');
+    }).catch(function (e) { alerte('#ex-dates-msg', e.message); });
+  }
+  /* Reporte les dates dans la cellule Date de chaque ligne du tableau « Séances ». */
+  function exRemplirDates(dom, W) {
+    var trouves = {};
+    Array.prototype.forEach.call(dom.getElementsByTagNameNS(W, 'tr'), function (tr) {
+      var tcs = Array.prototype.filter.call(tr.childNodes, function (n) { return n.localName === 'tc'; });
+      if (tcs.length < 3) return;
+      var t0 = exNorm(tcs[0].textContent);
+      var m = EX_MODULES.filter(function (x) { return t0.indexOf(x.debut) === 0; })[0];
+      if (!m || trouves[m.cle]) return;
+      var ps = Array.prototype.filter.call(tcs[1].childNodes, function (n) { return n.localName === 'p'; });
+      if (ps.length <= m.p[m.p.length - 1]) throw new Error('Ligne « ' + m.titre + ' » du modèle non reconnue.');
+      var v = EXAMEN.dates[m.cle] || [];
+      m.p.forEach(function (ip, k) {
+        var p = ps[ip], ts = p.getElementsByTagNameNS(W, 't'), txt = exDateFr(v[k]);
+        if (!ts.length) {
+          if (!txt) return;
+          var r = dom.createElementNS(W, 'w:r'), t = dom.createElementNS(W, 'w:t');
+          t.textContent = txt; r.appendChild(t); p.appendChild(r); return;
+        }
+        ts[0].textContent = txt; ts[0].setAttribute('xml:space', 'preserve');
+        for (var i = 1; i < ts.length; i++) ts[i].textContent = '';
+      });
+      trouves[m.cle] = true;
+    });
+    var absents = EX_MODULES.filter(function (m) { return !trouves[m.cle]; });
+    if (absents.length) throw new Error('Tableau des séances non reconnu dans le modèle (' + absents.map(function (m) { return m.titre; }).join(', ') + ').');
+  }
+  function exDatesManquantes() {
+    var n = 0; EX_MODULES.forEach(function (m) { m.h.forEach(function (x, k) { if (!(EXAMEN.dates[m.cle] || [])[k]) n++; }); });
+    return n;
+  }
+  function brancherExamen() {
+    var d = new Date(); $('#ex-date').value = d.toISOString().slice(0, 10);
+    $('#ex-afficher').addEventListener('click', chargerExamen);
+    $('#ex-dates-ouvrir').addEventListener('click', function () {
+      var z = $('#ex-dates'); z.hidden = !z.hidden; if (!z.hidden) { $('#ex-dates-msg').innerHTML = ''; chargerDatesExamen(); }
+    });
+    $('#ex-dates-enregistrer').addEventListener('click', enregistrerDatesExamen);
+    $('#ex-groupe').addEventListener('change', function () { EXAMEN.dates = {}; if (!$('#ex-dates').hidden) chargerDatesExamen(); });
+    $('#ex-tout').addEventListener('click', function () { examenZip(this); });
+    $('#ex-liste').addEventListener('click', function (ev) {
+      var b = ev.target.closest('[data-ex]'); if (!b) return;
+      var l = EXAMEN.lignes[+b.dataset.i];
+      if (b.dataset.ex === 'qcm') examenCopie(l, 'qcm').then(function (f) { telecharger(f.blob, f.nom); }, erreurExamen);
+      if (b.dataset.ex === 'sim') examenCopie(l, 'sim').then(function (f) { telecharger(f.blob, f.nom); }, erreurExamen);
+      if (b.dataset.ex === 'livret') examenLivret(l).then(function (f) { telecharger(f.blob, f.nom); }, erreurExamen);
+    });
+    lire('lms', 'groupes?select=code_analytique,libelle,est_test&order=date_debut.desc').then(function (g) {
+      $('#ex-groupe').innerHTML = (g || []).map(function (x) {
+        return '<option value="' + echappe(x.code_analytique) + '">' + echappe(x.libelle + ' (' + x.code_analytique + ')') + '</option>';
+      }).join('');
+    }).catch(function () {});
+  }
+  function erreurExamen(e) { alerte('#ex-msg', e.message || String(e)); }
+  function telecharger(blob, nom) {
+    var a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = nom;
+    document.body.appendChild(a); a.click(); setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 2000);
+  }
+  function exNoteQuestion(cp, d) {
+    var c = cp.corrections[d.question];
+    if (c && c.note_retenue != null) return Number(c.note_retenue);
+    if (d.points_obtenus != null) return Number(d.points_obtenus);
+    return d.juste === true ? Number(d.points || 1) : 0;
+  }
+  function exNomFichier(l) { return (l.nom.toUpperCase() + '_' + l.prenom).normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^A-Za-z0-9_-]+/g, '_'); }
+  function chargerExamen() {
+    var g = $('#ex-groupe').value; if (!g) return;
+    $('#ex-liste').innerHTML = '<p class="muted">Chargement…</p>'; $('#ex-msg').innerHTML = '';
+    lire('eval', 'v_notes_etape?select=stagiaire_id,civilite,nom,prenom,identifiant,da_code,tentative_id,soumise_le,sorti' +
+         '&code_analytique=eq.' + encodeURIComponent(g) + '&da_code=in.(' + EX_CODES.join(',') + ')')
+      .then(function (rows) {
+        var par = {}, ids = [];
+        (rows || []).forEach(function (r) {
+          var l = par[r.stagiaire_id] || (par[r.stagiaire_id] = { id: r.stagiaire_id, civilite: r.civilite, nom: r.nom || '', prenom: r.prenom || '', identifiant: r.identifiant, sorti: r.sorti });
+          if (r.tentative_id) { l[r.da_code === 'iobsp-examen-qcm' ? 'tq' : 'ts'] = r.tentative_id; ids.push(r.tentative_id); }
+        });
+        EXAMEN.lignes = Object.keys(par).map(function (k) { return par[k]; })
+          .sort(function (a, b) { return a.nom.localeCompare(b.nom) || a.prenom.localeCompare(b.prenom); });
+        return lireCopiesEnLot(ids);
+      })
+      .then(function (copies) {
+        return chargerDatesExamen().then(function () { return copies; });
+      })
+      .then(function (copies) {
+        EXAMEN.copies = copies;
+        /* Date du livret = jour de l'examen (jour le plus fréquent des remises). */
+        var jours = {};
+        Object.keys(copies).forEach(function (k) { var s = copies[k].soumise_le; if (s) { var j = new Date(s); j = j.getFullYear() + '-' + String(j.getMonth() + 1).padStart(2, '0') + '-' + String(j.getDate()).padStart(2, '0'); jours[j] = (jours[j] || 0) + 1; } });
+        var jx = Object.keys(jours).sort(function (a, b) { return jours[b] - jours[a]; })[0];
+        if (jx) $('#ex-date').value = jx;
+        EXAMEN.lignes.forEach(function (l) {
+          ['tq', 'ts'].forEach(function (k) {
+            var cp = copies[l[k]]; if (!cp) return;
+            var s = 0; cp.detail.forEach(function (d) { s += exNoteQuestion(cp, d); });
+            l[k === 'tq' ? 'bq' : 'bs'] = s; l[k === 'tq' ? 'nq' : 'ns'] = cp.detail.length;
+            l[k === 'tq' ? 'cq' : 'cs'] = cp;
+          });
+          if (l.cq && l.cs) { l.total = l.bq + l.bs; l.taux = 100 * l.total / (l.nq + l.ns); l.res = l.taux > 70 ? 'Acquis' : 'Non acquis'; }
+        });
+        dessinerExamen();
+      })
+      .catch(function (e) { $('#ex-liste').innerHTML = '<div class="message err">' + echappe(e.message) + '</div>'; });
+  }
+  function dessinerExamen() {
+    var L = EXAMEN.lignes;
+    if (!L.length) { $('#ex-liste').innerHTML = '<p class="muted">Aucun stagiaire inscrit à ces épreuves pour ce groupe.</p>'; $('#ex-tout').disabled = true; return; }
+    var h = '<table><thead><tr><th>Stagiaire</th><th>QCM /55</th><th>Questions simples /45</th><th>Total /100</th><th>Taux</th><th>Résultat</th><th>Documents</th></tr></thead><tbody>';
+    L.forEach(function (l, i) {
+      h += '<tr><td>' + echappe((l.civilite || '') + ' ' + l.prenom + ' ' + l.nom.toUpperCase()) + (l.sorti ? ' <span class="muted">(sorti)</span>' : '') + '</td>' +
+        '<td>' + (l.cq ? nombre(l.bq) : '—') + '</td><td>' + (l.cs ? nombre(l.bs) : '—') + '</td>' +
+        '<td>' + (l.total != null ? nombre(l.total) : '—') + '</td><td>' + (l.taux != null ? nombre(l.taux) + ' %' : '—') + '</td>' +
+        '<td>' + (l.res ? '<span class="etat ' + (l.res === 'Acquis' ? 'ok' : 'attention') + '">' + l.res + '</span>' : '<span class="muted">épreuve manquante</span>') + '</td><td>' +
+        (l.cq ? '<button class="btn-mini" data-ex="qcm" data-i="' + i + '">Copie QCM</button> ' : '') +
+        (l.cs ? '<button class="btn-mini" data-ex="sim" data-i="' + i + '">Copie questions simples</button> ' : '') +
+        (l.res ? '<button class="btn-mini" data-ex="livret" data-i="' + i + '">Livret</button>' : '') + '</td></tr>';
+    });
+    $('#ex-liste').innerHTML = h + '</tbody></table>';
+    $('#ex-tout').disabled = false;
+    var nm = exDatesManquantes();
+    if (nm) alerte('#ex-msg', nm + ' date(s) de séance non saisie(s) pour ce groupe : elles resteront vides dans le livret (bouton « Dates des séances »).', 'ok');
+  }
+  function examenCopie(l, quoi) {
+    return chargerScript('vendor/jspdf.umd.min.js').then(function () { return chargerScript('vendor/jspdf.plugin.autotable.min.js'); }).then(function () {
+      var qcm = quoi === 'qcm', cp = qcm ? l.cq : l.cs;
+      var jsPDF = window.jspdf.jsPDF, doc = new jsPDF({ unit: 'mm', format: 'a4' });
+      var PRUNE = [94, 19, 73], GRIS = [60, 60, 60], L = 210, H = 297, M = 14;
+      var titre = qcm ? 'Épreuve 1 — QCM (55 questions · 45 minutes)' : 'Épreuve 2 — Questions simples (45 questions · 1 h 30)';
+      doc.setFillColor.apply(doc, PRUNE); doc.rect(0, 0, L, 24, 'F');
+      doc.setTextColor(255, 255, 255); doc.setFont('helvetica', 'bold'); doc.setFontSize(9); doc.text('TMK Performances — Examen final IOBSP niveau II', M, 8);
+      doc.setFontSize(14); doc.text(pdfTexte(titre), M, 17);
+      doc.setTextColor.apply(doc, GRIS);
+      var bonnes = qcm ? l.bq : l.bs, n = qcm ? l.nq : l.ns;
+      doc.autoTable({ startY: 30, theme: 'grid', margin: { left: M, right: M }, styles: { font: 'helvetica', fontSize: 9, cellPadding: 1.8, textColor: GRIS, lineColor: [232, 220, 229], lineWidth: 0.2 },
+        columnStyles: { 0: { fontStyle: 'bold', fillColor: [244, 230, 238], textColor: PRUNE, cellWidth: 40 } },
+        body: [['Stagiaire', pdfTexte((l.civilite || '') + ' ' + l.prenom + ' ' + l.nom.toUpperCase())], ['Identifiant', pdfTexte(l.identifiant || '')],
+               ['Groupe', pdfTexte($('#ex-groupe').selectedOptions[0] ? $('#ex-groupe').selectedOptions[0].textContent : '')],
+               ['Remise', dateFr(cp.soumise_le, true) + (cp.hors_delai ? ' — après la fin du temps imparti' : '')], ['Bonnes réponses', nombre(bonnes) + ' / ' + n + ' (' + nombre(100 * bonnes / n) + ' %)']] });
+      var lignes = cp.detail.map(function (d, i) {
+        var note = exNoteQuestion(cp, d), c = cp.corrections[d.question];
+        var props = d.propositions || [], don = d.donnee || {}, att = d.attendu || {};
+        var lib = function (ix) { ix = [].concat(ix == null ? [] : ix); return ix.filter(function (k) { return k >= 0; }).map(function (k) { var o = props[k]; return (o && typeof o === 'object') ? o.texte : o; }).join(' · '); };
+        var rep, attendu;
+        if (qcm) { rep = lib(don.index) || '(sans réponse)'; attendu = lib(att.index); }
+        else { rep = (don.texte || '(sans réponse)'); attendu = String(d.explication || '').replace(/^Réponse attendue : /, ''); }
+        return [String(i + 1), pdfTexte(d.enonce), pdfTexte(rep), pdfTexte(qcm && note >= 1 ? '' : attendu) + (c && c.motif && !/^Pré-diagnostic/.test(c.motif) ? '\n[Formateur] ' + pdfTexte(c.motif) : ''), nombre(note)];
+      });
+      doc.autoTable({ startY: doc.lastAutoTable.finalY + 5, theme: 'grid', margin: { left: M, right: M, bottom: 16 },
+        styles: { font: 'helvetica', fontSize: 7.8, cellPadding: 1.5, textColor: GRIS, lineColor: [232, 220, 229], lineWidth: 0.2, overflow: 'linebreak' },
+        headStyles: { fillColor: PRUNE, textColor: 255, fontStyle: 'bold' }, alternateRowStyles: { fillColor: [250, 246, 248] },
+        columnStyles: { 0: { cellWidth: 8 }, 1: { cellWidth: 52 }, 2: { cellWidth: 52 }, 3: { cellWidth: 60 }, 4: { cellWidth: 10, halign: 'center' } },
+        head: [['N°', 'Question', 'Réponse du stagiaire', qcm ? 'Bonne réponse (si erreur)' : 'Réponse attendue', 'Pt']], body: lignes,
+        didParseCell: function (x) { if (x.section === 'body' && x.column.index === 4) { x.cell.styles.textColor = Number(String(x.cell.raw).replace(',', '.')) >= 1 ? [46, 107, 58] : [163, 45, 45]; x.cell.styles.fontStyle = 'bold'; } } });
+      var np = doc.getNumberOfPages();
+      for (var i = 1; i <= np; i++) { doc.setPage(i); doc.setFontSize(7.5); doc.setTextColor(138, 122, 133);
+        doc.text('TMK Performances - N° Siret : 49841924100027 - Code NAF : 8559A', L / 2, H - 7, { align: 'center' }); doc.text(i + ' / ' + np, L - M, H - 7, { align: 'right' }); }
+      return { blob: doc.output('blob'), nom: (qcm ? 'Copie_Epreuve1_QCM_' : 'Copie_Epreuve2_Questions_simples_') + exNomFichier(l) + '.pdf' };
+    });
+  }
+  var EX_MOIS = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
+  function exPct(x) { var v = Math.round(x * 100) / 100; return String(v).replace('.', ',') + ' %'; }
+  function examenLivret(l) {
+    var f = $('#ex-modele').files[0];
+    if (!f) return Promise.reject(new Error('Choisissez d’abord le modèle de livret (.docx).'));
+    return chargerScript('vendor/jszip.min.js').then(function () { return JSZip.loadAsync(f); }).then(function (zip) {
+      return zip.file('word/document.xml').async('string').then(function (xml) {
+        var W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
+        var dom = new DOMParser().parseFromString(xml, 'application/xml');
+        var dt = ($('#ex-date').value || '').split('-'), lieu = $('#ex-lieu').value || '';
+        var nomComplet = ((l.civilite || '') + ' ' + l.prenom + ' ' + l.nom.toUpperCase()).trim();
+        var v = {
+          Nom_du_titulaire: l.nom.toUpperCase(), Prenom_s_du_titulaire: l.prenom,
+          Attestation_resultat_du_controle: exPct(l.taux), Attestation_lieu_de_signature: ' ' + lieu,
+          Attestation_date_de_signature: dt.length === 3 ? dt[2] + '/' + dt[1] + '/' + dt[0] : '',
+          Annexe_titulaire: nomComplet,
+          Bonnes_reponses_QCM: nombre(l.bq), Taux_QCM: exPct(100 * l.bq / l.nq),
+          Bonnes_reponses_questions_ouvertes: nombre(l.bs), Taux_questions_ouvertes: exPct(100 * l.bs / l.ns),
+          Bonnes_reponses_total: nombre(l.total), Taux_total: exPct(l.taux),
+          Annexe_resultat_global: l.res, Annexe_lieu: lieu,
+          Annexe_date: dt.length === 3 ? (+dt[2]) + (+dt[2] === 1 ? 'er' : '') + ' ' + EX_MOIS[+dt[1] - 1] + ' ' + dt[0] : ''
+        };
+        var manquants = Object.keys(v).slice();
+        Array.prototype.forEach.call(dom.getElementsByTagNameNS(W, 'sdt'), function (sdt) {
+          var tag = sdt.getElementsByTagNameNS(W, 'tag')[0], val = tag && tag.getAttributeNS(W, 'val');
+          if (!val || !(val in v)) return;
+          var ct = sdt.getElementsByTagNameNS(W, 'sdtContent')[0], ts = ct ? ct.getElementsByTagNameNS(W, 't') : [];
+          if (!ts.length) return;
+          ts[0].textContent = v[val]; ts[0].setAttribute('xml:space', 'preserve');
+          for (var i = 1; i < ts.length; i++) ts[i].textContent = '';
+          manquants = manquants.filter(function (m) { return m !== val; });
+        });
+        exRemplirDates(dom, W);
+        if (manquants.length) throw new Error('Ce modèle ne contient pas les champs : ' + manquants.join(', ') + '. Utilisez le livret de formation IOBSP niveau II.');
+        /* Le nom de l'attestation (« Atteste que … ») n'est pas un champ du modèle. */
+        Array.prototype.some.call(dom.getElementsByTagNameNS(W, 'p'), function (p) {
+          var rs = Array.prototype.filter.call(p.childNodes, function (n) { return n.localName === 'r'; });
+          var txt = rs.map(function (r) { return r.textContent; });
+          if (txt.join('').indexOf('Atteste que ') !== 0) return false;
+          var iq = txt.indexOf('que'); if (iq < 0) return true;
+          for (var k = iq + 1; k < rs.length; k++) if (txt[k].trim()) {
+            var t = rs[k].getElementsByTagNameNS(W, 't')[0]; if (t) t.textContent = nomComplet; break; }
+          return true;
+        });
+        zip.file('word/document.xml', new XMLSerializer().serializeToString(dom));
+        return zip.generateAsync({ type: 'blob', mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' });
+      });
+    }).then(function (blob) { return { blob: blob, nom: 'Livret_IOBSP_niveau_II_' + exNomFichier(l) + '.docx' }; });
+  }
+  function examenZip(b) {
+    var L = EXAMEN.lignes.filter(function (l) { return l.cq || l.cs; });
+    if (!L.length) return;
+    var avecLivret = !!$('#ex-modele').files[0];
+    b.disabled = true; var lib = b.textContent; b.textContent = 'Préparation…';
+    chargerScript('vendor/jszip.min.js').then(function () {
+      var zip = new JSZip(), g = $('#ex-groupe').value;
+      return L.reduce(function (pr, l) {
+        return pr.then(function () {
+          var t = [];
+          if (l.cq) t.push(examenCopie(l, 'qcm')); if (l.cs) t.push(examenCopie(l, 'sim'));
+          if (l.res && avecLivret) t.push(examenLivret(l));
+          return Promise.all(t).then(function (fs) { fs.forEach(function (f) { zip.file(exNomFichier(l) + '/' + f.nom, f.blob); }); });
+        });
+      }, Promise.resolve()).then(function () { return zip.generateAsync({ type: 'blob' }); })
+        .then(function (z) { telecharger(z, 'Examen_IOBSP_' + g.replace(/[^A-Za-z0-9_-]+/g, '_') + '.zip');
+          if (!avecLivret) alerte('#ex-msg', 'Copies seules : choisissez le modèle de livret pour inclure les livrets.', 'ok'); });
+    }).catch(erreurExamen).then(function () { b.disabled = false; b.textContent = lib; });
+  }
+
   function pdfTexte(t, max) {
     var s = String(t == null ? '' : t)
       .replace(/[    ]/g, ' ')
@@ -4230,7 +4536,8 @@ textarea.j-txt{width:100%;margin-top:.3rem;font-size:.86rem;min-height:0;height:
       lots.forEach(function (r) {
         (r[0] || []).forEach(function (t) {
           copies[t.id] = { id: t.id, soumise_le: t.soumise_le, score_auto: t.score_auto, bareme_total: t.bareme_total,
-                           detail: (t.reponses && t.reponses.detail) || [], annotations: [], corrections: {} };
+                           detail: (t.reponses && t.reponses.detail) || [], annotations: [], corrections: {},
+                           hors_delai: !!(t.reponses && t.reponses.hors_delai) };
         });
         (r[1] || []).forEach(function (a) { if (copies[a.tentative_id]) copies[a.tentative_id].annotations.push(a); });
         (r[2] || []).forEach(function (c) {
