@@ -367,6 +367,7 @@ textarea:focus{border-color:var(--prune); outline:none; box-shadow:0 0 0 3px var
     .lettre-vue .l.droite { margin-left: 50%; }
     .lettre-vue .l.centre { text-align: center; }
     .atelier-consigne.riche, .corrige .riche { white-space: normal; }
+    .riche a.lien-outil { color: #5b2a6e; font-weight: 700; text-decoration: underline; }
     .corrige .riche { display: block; margin-top: .6rem; color: var(--texte, #3C3C3C); }
     .riche .cas, .riche .cas-card { margin-bottom: 0; }
     .corrige .riche li { border-left: 0; padding: 0; margin-bottom: .45rem; font-size: inherit; }
@@ -749,7 +750,8 @@ textarea:focus{border-color:var(--prune); outline:none; box-shadow:0 0 0 3px var
   /* Texte riche (28/11/2026) : une consigne ou une explication qui commence
      par « < » est du HTML de mise en forme, rendu après assainissement —
      balises de structure et de mise en forme seulement, attribut class seul,
-     tout le reste (script, style, liens, événements) est retiré. */
+     tout le reste (script, style, événements) est retiré ; les liens vers
+     thle2.github.io sont gardés (voir plus bas). */
   function estRiche(t) { return /^\s*</.test(String(t == null ? '' : t)); }
   var BALISES_RICHES = { DIV:1, SPAN:1, P:1, STRONG:1, EM:1, B:1, I:1, U:1, S:1, DEL:1, BR:1, UL:1, OL:1, LI:1,
                          H4:1, H5:1, TABLE:1, THEAD:1, TBODY:1, TR:1, TH:1, TD:1 };
@@ -760,10 +762,29 @@ textarea:focus{border-color:var(--prune); outline:none; box-shadow:0 0 0 3px var
     (function nettoie(n) {
       Array.prototype.slice.call(n.childNodes).forEach(function (c) {
         if (c.nodeType === 3) return;
-        if (c.nodeType !== 1 || /^(SCRIPT|STYLE|IFRAME|OBJECT|EMBED|LINK|META|TEMPLATE|SVG|MATH|FORM|INPUT|TEXTAREA|BUTTON|IMG|A)$/i.test(c.tagName)) {
+        if (c.nodeType !== 1 || /^(SCRIPT|STYLE|IFRAME|OBJECT|EMBED|LINK|META|TEMPLATE|SVG|MATH|FORM|INPUT|TEXTAREA|BUTTON|IMG)$/i.test(c.tagName)) {
           n.removeChild(c); return;
         }
         nettoie(c);
+        /* Liens (17/12/2026) : seuls les liens vers les outils TMK publiés sur
+           thle2.github.io sont gardés, toujours ouverts dans un nouvel onglet
+           pour que l'outil reste ouvert à côté des questions. Tout autre lien
+           est réduit à son texte. */
+        if (c.tagName === 'A') {
+          var href = c.getAttribute('href') || '';
+          if (/^https:\/\/thle2\.github\.io\/[^\s"'<>]*$/i.test(href)) {
+            Array.prototype.slice.call(c.attributes).forEach(function (a) { c.removeAttribute(a.name); });
+            c.setAttribute('href', href);
+            c.setAttribute('target', '_blank');
+            c.setAttribute('rel', 'noopener');
+            c.setAttribute('class', 'lien-outil');
+            if (!/\u2197/.test(c.textContent)) c.appendChild(doc.createTextNode(' \u2197'));
+          } else {
+            while (c.firstChild) n.insertBefore(c.firstChild, c);
+            n.removeChild(c);
+          }
+          return;
+        }
         if (!BALISES_RICHES[c.tagName]) {
           while (c.firstChild) n.insertBefore(c.firstChild, c);
           n.removeChild(c); return;
