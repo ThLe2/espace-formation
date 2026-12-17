@@ -588,6 +588,7 @@ textarea.j-txt{width:100%;margin-top:.3rem;font-size:.86rem;min-height:0;height:
         </div>
         <div id="ex-msg"></div>
         <div id="ex-liste" style="margin-top:.8rem"></div>
+        <div id="ex-corr" hidden style="margin-top:1rem"></div>
       </div>
     </section>
 
@@ -4319,6 +4320,16 @@ textarea.j-txt{width:100%;margin-top:.3rem;font-size:.86rem;min-height:0;height:
       if (b.dataset.ex === 'qcm') examenCopie(l, 'qcm').then(function (f) { telecharger(f.blob, f.nom); }, erreurExamen);
       if (b.dataset.ex === 'sim') examenCopie(l, 'sim').then(function (f) { telecharger(f.blob, f.nom); }, erreurExamen);
       if (b.dataset.ex === 'livret') examenLivret(l).then(function (f) { telecharger(f.blob, f.nom); }, erreurExamen);
+      if (b.dataset.ex === 'corr-qcm') ouvrirCorrection(+b.dataset.i, 'qcm');
+      if (b.dataset.ex === 'corr-sim') ouvrirCorrection(+b.dataset.i, 'sim');
+    });
+    $('#ex-corr').addEventListener('click', function (ev) {
+      var b = ev.target.closest('[data-note]');
+      if (b) { b.disabled = true; noterQuestion(b.dataset.q, +b.dataset.note); return; }
+      if (ev.target.id === 'ex-corr-fermer') { $('#ex-corr').hidden = true; EXAMEN.corr = null; }
+    });
+    $('#ex-corr').addEventListener('change', function (ev) {
+      if (ev.target.id === 'ex-corr-seul0') { EXAMEN.seul0 = ev.target.checked; if (EXAMEN.corr) ouvrirCorrection(EXAMEN.corr.i, EXAMEN.corr.quoi); }
     });
     lire('lms', 'groupes?select=code_analytique,libelle,est_test&order=date_debut.desc').then(function (g) {
       $('#ex-groupe').innerHTML = (g || []).map(function (x) {
@@ -4338,6 +4349,61 @@ textarea.j-txt{width:100%;margin-top:.3rem;font-size:.86rem;min-height:0;height:
     return d.juste === true ? Number(d.points || 1) : 0;
   }
   function exNomFichier(l) { return (l.nom.toUpperCase() + '_' + l.prenom).normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^A-Za-z0-9_-]+/g, '_'); }
+  function exCalculer(l) {
+    ['tq', 'ts'].forEach(function (k) {
+      var cp = EXAMEN.copies[l[k]]; if (!cp) return;
+      var s = 0; cp.detail.forEach(function (d) { s += exNoteQuestion(cp, d); });
+      l[k === 'tq' ? 'bq' : 'bs'] = s; l[k === 'tq' ? 'nq' : 'ns'] = cp.detail.length;
+      l[k === 'tq' ? 'cq' : 'cs'] = cp;
+    });
+    if (l.cq && l.cs) { l.total = l.bq + l.bs; l.taux = 100 * l.total / (l.nq + l.ns); l.res = l.taux > 70 ? 'Acquis' : 'Non acquis'; }
+  }
+  /* Correction de la note, copie par copie : chaque question se note 0 ou 1 (eval.corriger_question,
+     tracée dans eval.recorrections). La note retenue remplace la correction par mots-clés. */
+  function exAutoNote(d) {
+    if (d.points_obtenus != null) return Number(d.points_obtenus);
+    return d.juste === true ? Number(d.points || 1) : 0;
+  }
+  function ouvrirCorrection(i, quoi) {
+    var l = EXAMEN.lignes[i], qcm = quoi === 'qcm', cp = qcm ? l.cq : l.cs; if (!cp) return;
+    EXAMEN.corr = { i: i, quoi: quoi };
+    var props = function (d, ix) { ix = [].concat(ix == null ? [] : ix); return ix.filter(function (k) { return k >= 0; }).map(function (k) { var o = (d.propositions || [])[k]; return (o && typeof o === 'object') ? o.texte : o; }).join(' · '); };
+    var seul0 = !!EXAMEN.seul0;
+    var h = '<h3 style="margin:.2rem 0">Correction — ' + echappe((l.civilite || '') + ' ' + l.prenom + ' ' + l.nom.toUpperCase()) + ' · ' +
+      (qcm ? 'Épreuve 1 (QCM)' : 'Épreuve 2 (questions simples)') + '</h3>' +
+      '<p class="sub">Cliquez sur 0 ou 1 pour fixer la note d\'une question ; le commentaire est facultatif et apparaît sur la copie PDF. ' +
+      'Les totaux, le résultat et le livret se mettent à jour aussitôt.</p>' +
+      '<div class="actions"><label style="display:inline-flex;gap:.4rem;align-items:center"><input type="checkbox" id="ex-corr-seul0"' + (seul0 ? ' checked' : '') + '> Afficher seulement les questions à 0</label>' +
+      ' <button class="btn-mini" id="ex-corr-fermer">Fermer</button></div><div id="ex-corr-msg"></div>' +
+      '<table><thead><tr><th>N°</th><th>Question</th><th>Réponse du stagiaire</th><th>' + (qcm ? 'Bonne réponse' : 'Réponse attendue') + '</th><th>Auto</th><th>Note retenue</th><th>Commentaire</th></tr></thead><tbody>';
+    cp.detail.forEach(function (d, k) {
+      var note = exNoteQuestion(cp, d), auto = exAutoNote(d), c = cp.corrections[d.question];
+      if (seul0 && note >= 1) return;
+      var don = d.donnee || {}, rep = qcm ? (props(d, don.index) || '(sans réponse)') : (don.texte || '(sans réponse)');
+      var att = qcm ? props(d, (d.attendu || {}).index) : String(d.explication || '').replace(/^Réponse attendue : /, '');
+      var com = c && c.motif && !/^Pré-diagnostic|^Correction du formateur$/.test(c.motif) ? c.motif : '';
+      h += '<tr' + (c ? ' style="background:#F4E6EE"' : '') + '><td>' + (k + 1) + '</td><td>' + echappe(d.enonce || '') + '</td><td>' + echappe(rep) + '</td><td>' + echappe(att) + '</td>' +
+        '<td>' + nombre(auto) + '</td><td style="white-space:nowrap">' +
+        [0, 1].map(function (v) { return '<button class="btn-mini" data-note="' + v + '" data-q="' + echappe(d.question) + '"' + (note === v ? ' style="background:#8C1E70;color:#fff;border-color:#8C1E70"' : '') + '>' + v + '</button>'; }).join(' ') +
+        (c ? ' <span class="muted">modifiée</span>' : '') + '</td>' +
+        '<td><input type="text" data-com="' + echappe(d.question) + '" value="' + echappe(com) + '" placeholder="facultatif" style="min-width:10rem"></td></tr>';
+    });
+    $('#ex-corr').innerHTML = h + '</tbody></table>';
+    $('#ex-corr').hidden = false;
+    $('#ex-corr').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+  function noterQuestion(ref, note) {
+    var x = EXAMEN.corr; if (!x) return;
+    var l = EXAMEN.lignes[x.i], cp = x.quoi === 'qcm' ? l.cq : l.cs;
+    var champ = document.querySelector('#ex-corr [data-com="' + CSS.escape(ref) + '"]');
+    var com = champ ? champ.value.trim() : '';
+    appeler('eval', 'corriger_question', { p_tentative: cp.id, p_question: ref, p_note: note, p_commentaire: com || null })
+      .then(function () {
+        cp.corrections[ref] = { tentative_id: cp.id, question_ref: ref, note_retenue: note, motif: com || 'Correction du formateur', effectuee_le: new Date().toISOString() };
+        exCalculer(l); dessinerExamen(); ouvrirCorrection(x.i, x.quoi);
+      })
+      .catch(function (e) { alerte('#ex-corr-msg', e.message); });
+  }
   function chargerExamen() {
     var g = $('#ex-groupe').value; if (!g) return;
     $('#ex-liste').innerHTML = '<p class="muted">Chargement…</p>'; $('#ex-msg').innerHTML = '';
@@ -4363,15 +4429,8 @@ textarea.j-txt{width:100%;margin-top:.3rem;font-size:.86rem;min-height:0;height:
         Object.keys(copies).forEach(function (k) { var s = copies[k].soumise_le; if (s) { var j = new Date(s); j = j.getFullYear() + '-' + String(j.getMonth() + 1).padStart(2, '0') + '-' + String(j.getDate()).padStart(2, '0'); jours[j] = (jours[j] || 0) + 1; } });
         var jx = Object.keys(jours).sort(function (a, b) { return jours[b] - jours[a]; })[0];
         if (jx) $('#ex-date').value = jx;
-        EXAMEN.lignes.forEach(function (l) {
-          ['tq', 'ts'].forEach(function (k) {
-            var cp = copies[l[k]]; if (!cp) return;
-            var s = 0; cp.detail.forEach(function (d) { s += exNoteQuestion(cp, d); });
-            l[k === 'tq' ? 'bq' : 'bs'] = s; l[k === 'tq' ? 'nq' : 'ns'] = cp.detail.length;
-            l[k === 'tq' ? 'cq' : 'cs'] = cp;
-          });
-          if (l.cq && l.cs) { l.total = l.bq + l.bs; l.taux = 100 * l.total / (l.nq + l.ns); l.res = l.taux > 70 ? 'Acquis' : 'Non acquis'; }
-        });
+        EXAMEN.lignes.forEach(exCalculer);
+        $('#ex-corr').hidden = true;
         dessinerExamen();
       })
       .catch(function (e) { $('#ex-liste').innerHTML = '<div class="message err">' + echappe(e.message) + '</div>'; });
@@ -4387,6 +4446,8 @@ textarea.j-txt{width:100%;margin-top:.3rem;font-size:.86rem;min-height:0;height:
         '<td>' + (l.res ? '<span class="etat ' + (l.res === 'Acquis' ? 'ok' : 'attention') + '">' + l.res + '</span>' : '<span class="muted">épreuve manquante</span>') + '</td><td>' +
         (l.cq ? '<button class="btn-mini" data-ex="qcm" data-i="' + i + '">Copie QCM</button> ' : '') +
         (l.cs ? '<button class="btn-mini" data-ex="sim" data-i="' + i + '">Copie questions simples</button> ' : '') +
+        (l.cq ? '<button class="btn-mini" data-ex="corr-qcm" data-i="' + i + '">Corriger QCM</button> ' : '') +
+        (l.cs ? '<button class="btn-mini" data-ex="corr-sim" data-i="' + i + '">Corriger questions simples</button> ' : '') +
         (l.res ? '<button class="btn-mini" data-ex="livret" data-i="' + i + '">Livret</button>' : '') + '</td></tr>';
     });
     $('#ex-liste').innerHTML = h + '</tbody></table>';
@@ -4417,7 +4478,7 @@ textarea.j-txt{width:100%;margin-top:.3rem;font-size:.86rem;min-height:0;height:
         var rep, attendu;
         if (qcm) { rep = lib(don.index) || '(sans réponse)'; attendu = lib(att.index); }
         else { rep = (don.texte || '(sans réponse)'); attendu = String(d.explication || '').replace(/^Réponse attendue : /, ''); }
-        return [String(i + 1), pdfTexte(d.enonce), pdfTexte(rep), pdfTexte(qcm && note >= 1 ? '' : attendu) + (c && c.motif && !/^Pré-diagnostic/.test(c.motif) ? '\n[Formateur] ' + pdfTexte(c.motif) : ''), nombre(note)];
+        return [String(i + 1), pdfTexte(d.enonce), pdfTexte(rep), pdfTexte(qcm && note >= 1 ? '' : attendu) + (c && c.motif && !/^Pré-diagnostic|^Correction du formateur$/.test(c.motif) ? '\n[Formateur] ' + pdfTexte(c.motif) : ''), nombre(note)];
       });
       doc.autoTable({ startY: doc.lastAutoTable.finalY + 5, theme: 'grid', margin: { left: M, right: M, bottom: 16 },
         styles: { font: 'helvetica', fontSize: 7.8, cellPadding: 1.5, textColor: GRIS, lineColor: [232, 220, 229], lineWidth: 0.2, overflow: 'linebreak' },
@@ -4443,7 +4504,7 @@ textarea.j-txt{width:100%;margin-top:.3rem;font-size:.86rem;min-height:0;height:
         var dt = ($('#ex-date').value || '').split('-'), lieu = $('#ex-lieu').value || '';
         var nomComplet = ((l.civilite || '') + ' ' + l.prenom + ' ' + l.nom.toUpperCase()).trim();
         var v = {
-          Nom_du_titulaire: l.nom.toUpperCase(), Prenom_s_du_titulaire: l.prenom,
+          Nom_du_titulaire: '', Prenom_s_du_titulaire: '',   /* bloc « Titulaire » : ne concerne pas le stagiaire, laissé vide */
           Attestation_resultat_du_controle: exPct(l.taux), Attestation_lieu_de_signature: ' ' + lieu,
           Attestation_date_de_signature: dt.length === 3 ? dt[2] + '/' + dt[1] + '/' + dt[0] : '',
           Annexe_titulaire: nomComplet,
