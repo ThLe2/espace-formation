@@ -367,6 +367,7 @@ textarea:focus{border-color:var(--prune); outline:none; box-shadow:0 0 0 3px var
     .lettre-vue .l.droite { margin-left: 50%; }
     .lettre-vue .l.centre { text-align: center; }
     .atelier-consigne.riche, .corrige .riche { white-space: normal; }
+    .riche p.aide-outil { font-size: .85rem; color: #5b2a6e; background: #f6eef8; border-radius: 6px; padding: .4rem .6rem; margin: .4rem 0; }
     .riche a.lien-outil { color: #5b2a6e; font-weight: 700; text-decoration: underline; }
     .corrige .riche { display: block; margin-top: .6rem; color: var(--texte, #3C3C3C); }
     .riche .cas, .riche .cas-card { margin-bottom: 0; }
@@ -794,6 +795,17 @@ textarea:focus{border-color:var(--prune); outline:none; box-shadow:0 0 0 3px var
         });
       });
     })(racine);
+    /* Phrase d'aide sous le premier paragraphe contenant un lien d'outil (17/12/2026). */
+    var lien = racine.querySelector('a.lien-outil');
+    if (lien) {
+      var bloc = lien.closest('p,li,div') || racine;
+      var aide = doc.createElement('p');
+      aide.setAttribute('class', 'aide-outil');
+      aide.textContent = 'L\u2019outil s\u2019ouvre dans un nouvel onglet : gardez-le ouvert pendant que vous répondez, ' +
+        'et passez de l\u2019un à l\u2019autre en cliquant sur les onglets en haut de votre navigateur. ' +
+        'Vos saisies dans l\u2019outil sont conservées, même si vous le fermez.';
+      bloc.parentNode.insertBefore(aide, bloc.nextSibling);
+    }
     return racine.innerHTML;
   }
   function texteBrut(t) {
