@@ -1,0 +1,81 @@
+<!DOCTYPE html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Mémo — Le plan d'épargne retraite</title><style>:root{--prune:#8C1E70;--prune-f:#5E1349;--prune-c:#F4E6EE;--gris:#3C3C3C;--trame:#E8DCE5;--fond:#FAF6F8;--accent:#C77BAA}
+*{box-sizing:border-box}body{margin:0;font-family:Arial,Helvetica,sans-serif;color:var(--gris);background:var(--fond);line-height:1.5;font-size:15px}
+.bandeau{background:var(--prune-f);color:#fff;padding:22px 28px}.bandeau .marque{font-size:13px;letter-spacing:.04em;opacity:.85}
+.bandeau h1{margin:4px 0 2px;font-size:24px}.bandeau .sous{font-size:14px;opacity:.9}
+main{max-width:920px;margin:0 auto;padding:22px 24px 40px;background:#fff;min-height:60vh}
+h2{color:var(--prune-f);font-size:18px;border-bottom:2px solid var(--prune);padding-bottom:4px;margin:26px 0 12px;page-break-after:avoid}
+table{border-collapse:collapse;width:100%;margin:8px 0 14px;font-size:14px;page-break-inside:avoid}
+th{background:var(--prune-f);color:#fff;text-align:left;padding:7px 9px}td{border:1px solid var(--trame);padding:7px 9px;vertical-align:top}
+tr:nth-child(even) td{background:var(--fond)}
+ul{margin:6px 0 12px;padding-left:22px}li{margin:3px 0}
+.encadre{border-left:5px solid var(--prune);background:var(--prune-c);padding:10px 14px;margin:14px 0;page-break-inside:avoid}
+.encadre b.t{display:block;color:var(--prune-f);margin-bottom:3px}
+.formule{background:var(--prune-f);color:#fff;border-radius:6px;padding:12px 16px;margin:12px 0;font-family:Georgia,serif;font-size:16px;text-align:center}
+.cas{border:1px solid var(--trame);border-radius:6px;padding:12px 16px 6px;margin:16px 0;page-break-inside:avoid}
+.cas h3{margin:0 0 6px;font-size:16px;color:var(--prune-f)}.cas h3 span{display:inline-block;background:var(--prune);color:#fff;border-radius:50%;width:24px;height:24px;text-align:center;line-height:24px;font-size:13px;margin-right:8px}
+.cas .enonce{font-style:italic;margin:0 0 8px}.cas ol,.cas ul{margin:4px 0 8px}
+.resultat{background:var(--prune-c);border-radius:4px;padding:7px 11px;font-weight:700;color:var(--prune-f);margin:6px 0 10px}
+.comm{font-size:14px;margin:6px 0 10px}.comm b{color:var(--prune-f)}
+.btn{display:inline-block;background:var(--prune);color:#fff;text-decoration:none;padding:8px 14px;border-radius:4px;font-size:14px;margin:4px 0 8px}
+.btn:hover{background:var(--prune-f)}
+.source{font-size:12px;color:#8A7A85;margin-top:22px}
+footer{text-align:center;font-size:11px;color:#8A7A85;padding:14px}
+@media print{.btn{display:none}body{background:#fff}main{padding:0}}
+@page{size:A4;margin:16mm 14mm 18mm}</style></head><body>
+<div class="bandeau"><div class="marque">TMK Performances</div><h1>Mémo — Le plan d'épargne retraite</h1><div class="sous">Les fondamentaux de la retraite · Séquence 6</div></div>
+<main><a class="btn" href="retraite_m6_memo.pdf" download>Télécharger en PDF</a>
+
+<p>Le plan d'épargne retraite (PER), créé par la loi Pacte de 2019, est le troisième étage, facultatif, de la retraite. Il permet d'épargner pendant la vie active et de récupérer cette épargne à la retraite, en capital ou en rente.</p>
+<h2>1 · Les trois compartiments</h2>
+<table><tr><th>Compartiment</th><th>Alimenté par</th></tr>
+<tr><td>Versements volontaires</td><td>Le titulaire (PER individuel ou d'entreprise)</td></tr>
+<tr><td>Épargne salariale</td><td>Participation, intéressement, abondement de l'employeur</td></tr>
+<tr><td>Versements obligatoires</td><td>Cotisations prévues par l'entreprise (PER obligatoire)</td></tr></table>
+<h2>2 · La déduction des versements volontaires</h2>
+<div class="formule">Plafond = le plus élevé des deux : calcul sur les revenus, ou plancher</div>
+<table><tr><th></th><th>Salarié</th><th>Travailleur non salarié</th></tr>
+<tr><td>Calcul sur les revenus</td><td><span data-x="per_taux_deduction" data-f="p">10 %</span> des revenus professionnels de l'année précédente, limités à <span data-x="per_plafond_coef_pass" data-f="n">8</span> PASS</td><td><span data-x="per_tns_taux_1" data-f="p">10 %</span> du bénéfice limité à <span data-x="per_tns_borne_sup_pass" data-f="n">8</span> PASS, + <span data-x="per_tns_taux_2" data-f="p">15 %</span> de la fraction entre 1 et <span data-x="per_tns_borne_sup_pass" data-f="n">8</span> PASS</td></tr>
+<tr><td>Plancher</td><td><span data-x="round(per_plancher_coef_pass*tns_pass_n1,2)" data-f="e2">4 710,00 €</span></td><td><span data-x="round(per_plancher_coef_pass*pass,2)" data-f="e2">4 806,00 €</span></td></tr></table>
+<p>Les plafonds non utilisés se reportent (<span data-x="per_report_plafond_annees" data-f="n">5</span> ans pour les droits nés à partir de 2026, <span data-x="per_report_plafond_annees_anterieur" data-f="n">3</span> ans avant). Le montant disponible figure sur l'avis d'imposition.</p>
+<h2>3 · La sortie</h2>
+<ul><li>À la retraite : en capital, en rente ou en combinant les deux (hors versements obligatoires, servis en rente).</li>
+<li>Avant la retraite, déblocage anticipé pour l'achat de la résidence principale (sauf versements obligatoires) et pour les accidents de la vie : décès du conjoint ou du partenaire de pacs, invalidité, surendettement, fin des droits au chômage, cessation d'activité non salariée après liquidation judiciaire.</li>
+<li>Fiscalité : ce qui a été déduit à l'entrée est imposé à la sortie. Le client choisit donc entre économie d'impôt aujourd'hui et imposition demain.</li></ul>
+<div class="cas"><h3><span>1</span>Salarié dont les revenus professionnels de l'an dernier étaient de 40 000 €</h3>
+<p><span data-x="per_taux_deduction" data-f="p">10 %</span> × 40 000 = <span data-x="round(per_taux_deduction*40000,2)" data-f="e2">4 000,00 €</span>, plus élevé que le plancher de <span data-x="round(per_plancher_coef_pass*tns_pass_n1,2)" data-f="e2">4 710,00 €</span> : il peut déduire jusqu'à <b><span data-x="greatest(round(per_taux_deduction*40000,2),round(per_plancher_coef_pass*tns_pass_n1,2))" data-f="e2">4 710,00 €</span></b>, plus ses plafonds reportés.</p></div>
+<div class="encadre"><b class="t">À retenir</b><ul><li>Le PER complète la retraite obligatoire ; il ne la remplace pas.</li><li>L'avantage fiscal à l'entrée dépend de la tranche d'imposition du client.</li><li>Le plafond disponible se lit sur l'avis d'imposition.</li></ul></div>
+<h2>Sources</h2><ul class="sources"><li>Code monétaire et financier, art. L224-1 et suivants (plan d'épargne retraite, loi Pacte n° 2019-486 du 22 mai 2019), L224-4 (déblocage anticipé), sur legifrance.gouv.fr</li><li>Code général des impôts, art. 163 quatervicies (déduction des salariés) et 154 bis (travailleurs non salariés)</li><li>Service-public.fr : le plan d'épargne retraite</li><li>Valeurs : paramètres du parcours TMK (Admin-fiscalité), lus à l'ouverture de la page</li></ul>
+<p class="source">Montants et taux calculés à l'ouverture de la page (<span id="src">valeurs embarquées</span>).</p></main>
+<footer>TMK Performances - N° Siret : 49841924100027 - Code NAF : 8559A</footer>
+<script>
+const SB_URL="https://ibkvyjlglwufxvzxnysa.supabase.co", SB_KEY="sb_publishable_xUfZHSOHf4TnBRRyzU_qJA_TcXIMSKX", P={"pass": 48060, "per_plafond_coef_pass": 8, "per_plancher_coef_pass": 0.1, "per_report_plafond_annees": 5, "per_report_plafond_annees_anterieur": 3, "per_taux_deduction": 0.1, "per_tns_borne_sup_pass": 8, "per_tns_taux_1": 0.1, "per_tns_taux_2": 0.15, "tns_pass_n1": 47100};
+let SOURCE='valeurs embarquées';
+const fr=(x,d)=>Number(x).toLocaleString('fr-FR',{minimumFractionDigits:d,maximumFractionDigits:d});
+const ent=x=>Math.abs(x-Math.round(x))<1e-9;
+const F={e0:x=>fr(Math.round(x),0)+' €',e2:x=>fr(x,2)+' €',eu:x=>(ent(x)?fr(x,0):fr(x,2))+' €',n:x=>ent(x)?fr(x,0):fr(x,2),
+ p:x=>{const v=+(x*100).toFixed(4);return (ent(v)?fr(v,0):Number(v).toLocaleString('fr-FR',{maximumFractionDigits:2}))+' %';},
+ p3:x=>Number(+(x*100).toFixed(4)).toLocaleString('fr-FR',{maximumFractionDigits:3})+' %',
+ pt:x=>{const v=+(x*100).toFixed(4);return (ent(v)?fr(v,0):fr(v,2))+' points';}};
+const round=(x,d=0)=>Math.round(x*10**d)/10**d, least=Math.min, greatest=Math.max;
+function calculer(){
+  document.querySelectorAll('[data-x]').forEach(el=>{
+    try{const f=new Function(...Object.keys(P),'round','least','greatest','return ('+el.dataset.x+');');
+        el.textContent=(F[el.dataset.f]||F.n)(f(...Object.values(P),round,least,greatest));}catch(e){el.textContent='—';}
+  });
+  const s=document.getElementById('src'); if(s) s.textContent=SOURCE;
+}
+async function charger(){
+  calculer();
+  try{
+    const tabs=['parametres_parcours','parametres_prevoyance','parametres_epargne','parametres_tns'];
+    const r=await Promise.all(tabs.map(t=>fetch(SB_URL+'/rest/v1/'+t+'?select=cle,valeur&apikey='+encodeURIComponent(SB_KEY)).then(x=>{if(!x.ok)throw 0;return x.json();})));
+    let n=0; r.flat().forEach(o=>{ if(o.cle in P && o.valeur!==null){P[o.cle]=Number(o.valeur);n++;} });
+    try{const g=await fetch(SB_URL+'/rest/v1/duree_reference?select=id,trimestres&apikey='+encodeURIComponent(SB_KEY)).then(x=>{if(!x.ok)throw 0;return x.json();});
+      g.forEach(o=>{const k='duree_ref_'+o.id+'_trimestres'; if(k in P && o.trimestres!=null){P[k]=Number(o.trimestres);n++;}});}catch(e){}
+    if(n) SOURCE='valeurs en vigueur, lues dans les paramètres du parcours';
+  }catch(e){}
+  calculer();
+}
+charger();
+</script></body></html>

@@ -1,0 +1,80 @@
+<!DOCTYPE html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Mémo — La réversion et les droits dérivés</title><style>:root{--prune:#8C1E70;--prune-f:#5E1349;--prune-c:#F4E6EE;--gris:#3C3C3C;--trame:#E8DCE5;--fond:#FAF6F8;--accent:#C77BAA}
+*{box-sizing:border-box}body{margin:0;font-family:Arial,Helvetica,sans-serif;color:var(--gris);background:var(--fond);line-height:1.5;font-size:15px}
+.bandeau{background:var(--prune-f);color:#fff;padding:22px 28px}.bandeau .marque{font-size:13px;letter-spacing:.04em;opacity:.85}
+.bandeau h1{margin:4px 0 2px;font-size:24px}.bandeau .sous{font-size:14px;opacity:.9}
+main{max-width:920px;margin:0 auto;padding:22px 24px 40px;background:#fff;min-height:60vh}
+h2{color:var(--prune-f);font-size:18px;border-bottom:2px solid var(--prune);padding-bottom:4px;margin:26px 0 12px;page-break-after:avoid}
+table{border-collapse:collapse;width:100%;margin:8px 0 14px;font-size:14px;page-break-inside:avoid}
+th{background:var(--prune-f);color:#fff;text-align:left;padding:7px 9px}td{border:1px solid var(--trame);padding:7px 9px;vertical-align:top}
+tr:nth-child(even) td{background:var(--fond)}
+ul{margin:6px 0 12px;padding-left:22px}li{margin:3px 0}
+.encadre{border-left:5px solid var(--prune);background:var(--prune-c);padding:10px 14px;margin:14px 0;page-break-inside:avoid}
+.encadre b.t{display:block;color:var(--prune-f);margin-bottom:3px}
+.formule{background:var(--prune-f);color:#fff;border-radius:6px;padding:12px 16px;margin:12px 0;font-family:Georgia,serif;font-size:16px;text-align:center}
+.cas{border:1px solid var(--trame);border-radius:6px;padding:12px 16px 6px;margin:16px 0;page-break-inside:avoid}
+.cas h3{margin:0 0 6px;font-size:16px;color:var(--prune-f)}.cas h3 span{display:inline-block;background:var(--prune);color:#fff;border-radius:50%;width:24px;height:24px;text-align:center;line-height:24px;font-size:13px;margin-right:8px}
+.cas .enonce{font-style:italic;margin:0 0 8px}.cas ol,.cas ul{margin:4px 0 8px}
+.resultat{background:var(--prune-c);border-radius:4px;padding:7px 11px;font-weight:700;color:var(--prune-f);margin:6px 0 10px}
+.comm{font-size:14px;margin:6px 0 10px}.comm b{color:var(--prune-f)}
+.btn{display:inline-block;background:var(--prune);color:#fff;text-decoration:none;padding:8px 14px;border-radius:4px;font-size:14px;margin:4px 0 8px}
+.btn:hover{background:var(--prune-f)}
+.source{font-size:12px;color:#8A7A85;margin-top:22px}
+footer{text-align:center;font-size:11px;color:#8A7A85;padding:14px}
+@media print{.btn{display:none}body{background:#fff}main{padding:0}}
+@page{size:A4;margin:16mm 14mm 18mm}</style></head><body>
+<div class="bandeau"><div class="marque">TMK Performances</div><h1>Mémo — La réversion et les droits dérivés</h1><div class="sous">Les fondamentaux de la retraite · Séquence 5</div></div>
+<main><a class="btn" href="retraite_m5_memo.pdf" download>Télécharger en PDF</a>
+
+<p>La pension de réversion est une partie de la retraite d'un assuré décédé, versée à son conjoint survivant. Elle n'est <b>jamais automatique</b> : il faut la demander, régime par régime.</p>
+<h2>1 · Base et complémentaire : des règles différentes</h2>
+<table><tr><th>Condition</th><th>Régime de base</th><th>AGIRC-ARRCO</th></tr>
+<tr><td>Taux</td><td><span data-x="reversion_base_taux" data-f="p">54 %</span> de la retraite de base du défunt</td><td><span data-x="reversion_comp_taux" data-f="p">60 %</span> des points du défunt</td></tr>
+<tr><td>Âge minimal</td><td><span data-x="reversion_base_age_min" data-f="n">55</span> ans</td><td><span data-x="reversion_comp_age_min" data-f="n">55</span> ans, sans condition d'âge avec 2 enfants à charge ou en cas d'invalidité</td></tr>
+<tr><td>Mariage</td><td>Obligatoire (ni pacs ni concubinage)</td><td>Obligatoire (ni pacs ni concubinage)</td></tr>
+<tr><td>Remariage</td><td>Sans effet</td><td>Fait perdre le droit</td></tr>
+<tr><td>Ressources</td><td>Plafonnées : <span data-x="reversion_base_plafond_seul" data-f="e2">25 001,60 €</span> par an pour une personne seule, <span data-x="reversion_base_plafond_couple" data-f="e2">40 002,56 €</span> si elle vit en couple</td><td>Aucune condition</td></tr></table>
+<h2>2 · Plusieurs conjoints successifs</h2>
+<p>Au régime de base comme à l'AGIRC-ARRCO, la réversion est partagée entre le conjoint survivant et les ex-conjoints non remariés, au prorata de la durée de chaque mariage.</p>
+<h2>3 · L'orphelin</h2>
+<p>L'AGIRC-ARRCO verse une pension d'orphelin (<span data-x="orphelin_comp_taux" data-f="p">50 %</span> des points du parent décédé) à l'enfant qui a perdu ses deux parents, sous condition d'âge.</p>
+<div class="cas"><h3><span>1</span>Le défunt percevait 1 200 € de base et 500 € de complémentaire par mois</h3>
+<ul><li>Base : 1 200 × <span data-x="reversion_base_taux" data-f="p">54 %</span> = <span data-x="round(1200*reversion_base_taux,2)" data-f="e2">648,00 €</span>, si l'âge et les ressources le permettent.</li>
+<li>AGIRC-ARRCO : 500 × <span data-x="reversion_comp_taux" data-f="p">60 %</span> = <span data-x="round(500*reversion_comp_taux,2)" data-f="e2">300,00 €</span>, si le conjoint ne s'est pas remarié.</li>
+<li>Total possible : <b><span data-x="round(1200*reversion_base_taux,2)+round(500*reversion_comp_taux,2)" data-f="e2">948,00 €</span></b> par mois.</li></ul>
+<p class="comm">Chaque régime a ses propres conditions : l'un peut accorder la réversion et l'autre la refuser.</p></div>
+<div class="encadre"><b class="t">À retenir</b><ul><li>La réversion se demande ; elle ne vient pas seule.</li><li>Base : condition de ressources, remariage sans effet. AGIRC-ARRCO : pas de condition de ressources, remariage interdit.</li><li>Pacs et concubinage n'ouvrent aucun droit : un point de conseil (prévoyance, épargne) pour les couples non mariés.</li></ul></div>
+<h2>Sources</h2><ul class="sources"><li>Code de la sécurité sociale, art. L353-1 et L353-3 (pension de réversion, partage entre conjoints), D353-1 (taux), sur legifrance.gouv.fr</li><li>AGIRC-ARRCO, agirc-arrco.fr : réversion et pension d'orphelin</li><li>GIP Union Retraite, info-retraite.fr : demande de réversion unique en ligne</li><li>Valeurs : paramètres du parcours TMK (Admin-fiscalité), lus à l'ouverture de la page</li></ul>
+<p class="source">Montants et taux calculés à l'ouverture de la page (<span id="src">valeurs embarquées</span>).</p></main>
+<footer>TMK Performances - N° Siret : 49841924100027 - Code NAF : 8559A</footer>
+<script>
+const SB_URL="https://ibkvyjlglwufxvzxnysa.supabase.co", SB_KEY="sb_publishable_xUfZHSOHf4TnBRRyzU_qJA_TcXIMSKX", P={"orphelin_comp_taux": 0.5, "reversion_base_age_min": 55, "reversion_base_plafond_couple": 40002.56, "reversion_base_plafond_seul": 25001.6, "reversion_base_taux": 0.54, "reversion_comp_age_min": 55, "reversion_comp_taux": 0.6};
+let SOURCE='valeurs embarquées';
+const fr=(x,d)=>Number(x).toLocaleString('fr-FR',{minimumFractionDigits:d,maximumFractionDigits:d});
+const ent=x=>Math.abs(x-Math.round(x))<1e-9;
+const F={e0:x=>fr(Math.round(x),0)+' €',e2:x=>fr(x,2)+' €',eu:x=>(ent(x)?fr(x,0):fr(x,2))+' €',n:x=>ent(x)?fr(x,0):fr(x,2),
+ p:x=>{const v=+(x*100).toFixed(4);return (ent(v)?fr(v,0):Number(v).toLocaleString('fr-FR',{maximumFractionDigits:2}))+' %';},
+ p3:x=>Number(+(x*100).toFixed(4)).toLocaleString('fr-FR',{maximumFractionDigits:3})+' %',
+ pt:x=>{const v=+(x*100).toFixed(4);return (ent(v)?fr(v,0):fr(v,2))+' points';}};
+const round=(x,d=0)=>Math.round(x*10**d)/10**d, least=Math.min, greatest=Math.max;
+function calculer(){
+  document.querySelectorAll('[data-x]').forEach(el=>{
+    try{const f=new Function(...Object.keys(P),'round','least','greatest','return ('+el.dataset.x+');');
+        el.textContent=(F[el.dataset.f]||F.n)(f(...Object.values(P),round,least,greatest));}catch(e){el.textContent='—';}
+  });
+  const s=document.getElementById('src'); if(s) s.textContent=SOURCE;
+}
+async function charger(){
+  calculer();
+  try{
+    const tabs=['parametres_parcours','parametres_prevoyance','parametres_epargne','parametres_tns'];
+    const r=await Promise.all(tabs.map(t=>fetch(SB_URL+'/rest/v1/'+t+'?select=cle,valeur&apikey='+encodeURIComponent(SB_KEY)).then(x=>{if(!x.ok)throw 0;return x.json();})));
+    let n=0; r.flat().forEach(o=>{ if(o.cle in P && o.valeur!==null){P[o.cle]=Number(o.valeur);n++;} });
+    try{const g=await fetch(SB_URL+'/rest/v1/duree_reference?select=id,trimestres&apikey='+encodeURIComponent(SB_KEY)).then(x=>{if(!x.ok)throw 0;return x.json();});
+      g.forEach(o=>{const k='duree_ref_'+o.id+'_trimestres'; if(k in P && o.trimestres!=null){P[k]=Number(o.trimestres);n++;}});}catch(e){}
+    if(n) SOURCE='valeurs en vigueur, lues dans les paramètres du parcours';
+  }catch(e){}
+  calculer();
+}
+charger();
+</script></body></html>

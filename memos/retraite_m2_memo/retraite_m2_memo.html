@@ -1,0 +1,88 @@
+<!DOCTYPE html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Mémo — La pension de base</title><style>:root{--prune:#8C1E70;--prune-f:#5E1349;--prune-c:#F4E6EE;--gris:#3C3C3C;--trame:#E8DCE5;--fond:#FAF6F8;--accent:#C77BAA}
+*{box-sizing:border-box}body{margin:0;font-family:Arial,Helvetica,sans-serif;color:var(--gris);background:var(--fond);line-height:1.5;font-size:15px}
+.bandeau{background:var(--prune-f);color:#fff;padding:22px 28px}.bandeau .marque{font-size:13px;letter-spacing:.04em;opacity:.85}
+.bandeau h1{margin:4px 0 2px;font-size:24px}.bandeau .sous{font-size:14px;opacity:.9}
+main{max-width:920px;margin:0 auto;padding:22px 24px 40px;background:#fff;min-height:60vh}
+h2{color:var(--prune-f);font-size:18px;border-bottom:2px solid var(--prune);padding-bottom:4px;margin:26px 0 12px;page-break-after:avoid}
+table{border-collapse:collapse;width:100%;margin:8px 0 14px;font-size:14px;page-break-inside:avoid}
+th{background:var(--prune-f);color:#fff;text-align:left;padding:7px 9px}td{border:1px solid var(--trame);padding:7px 9px;vertical-align:top}
+tr:nth-child(even) td{background:var(--fond)}
+ul{margin:6px 0 12px;padding-left:22px}li{margin:3px 0}
+.encadre{border-left:5px solid var(--prune);background:var(--prune-c);padding:10px 14px;margin:14px 0;page-break-inside:avoid}
+.encadre b.t{display:block;color:var(--prune-f);margin-bottom:3px}
+.formule{background:var(--prune-f);color:#fff;border-radius:6px;padding:12px 16px;margin:12px 0;font-family:Georgia,serif;font-size:16px;text-align:center}
+.cas{border:1px solid var(--trame);border-radius:6px;padding:12px 16px 6px;margin:16px 0;page-break-inside:avoid}
+.cas h3{margin:0 0 6px;font-size:16px;color:var(--prune-f)}.cas h3 span{display:inline-block;background:var(--prune);color:#fff;border-radius:50%;width:24px;height:24px;text-align:center;line-height:24px;font-size:13px;margin-right:8px}
+.cas .enonce{font-style:italic;margin:0 0 8px}.cas ol,.cas ul{margin:4px 0 8px}
+.resultat{background:var(--prune-c);border-radius:4px;padding:7px 11px;font-weight:700;color:var(--prune-f);margin:6px 0 10px}
+.comm{font-size:14px;margin:6px 0 10px}.comm b{color:var(--prune-f)}
+.btn{display:inline-block;background:var(--prune);color:#fff;text-decoration:none;padding:8px 14px;border-radius:4px;font-size:14px;margin:4px 0 8px}
+.btn:hover{background:var(--prune-f)}
+.source{font-size:12px;color:#8A7A85;margin-top:22px}
+footer{text-align:center;font-size:11px;color:#8A7A85;padding:14px}
+@media print{.btn{display:none}body{background:#fff}main{padding:0}}
+@page{size:A4;margin:16mm 14mm 18mm}</style></head><body>
+<div class="bandeau"><div class="marque">TMK Performances</div><h1>Mémo — La pension de base</h1><div class="sous">Les fondamentaux de la retraite · Séquence 2</div></div>
+<main><a class="btn" href="retraite_m2_memo.pdf" download>Télécharger en PDF</a>
+
+<p>La pension du régime général se calcule avec trois éléments : le <b>salaire annuel moyen</b>, le <b>taux</b> et la <b>durée d'assurance</b>.</p>
+<div class="formule">Pension annuelle = SAM × taux × (trimestres validés au régime général ÷ durée de référence)</div>
+<h2>1 · Le salaire annuel moyen (SAM)</h2>
+<ul><li>Moyenne des <b><span data-x="sam_nb_annees" data-f="n">25</span> meilleures années</b> de salaire.</li>
+<li>Chaque salaire est retenu <b>dans la limite du PASS de l'année</b> concernée (<span data-x="pass" data-f="eu">48 060 €</span> cette année), puis revalorisé.</li>
+<li>Les années au-delà du PASS sont donc écrêtées : c'est pourquoi la base ne suffit pas aux hauts salaires.</li></ul>
+<h2>2 · Le taux et la décote</h2>
+<table><tr><th>Situation</th><th>Taux</th></tr>
+<tr><td>Durée requise atteinte, ou départ à <span data-x="age_taux_plein_automatique" data-f="n">67</span> ans</td><td>Taux plein : <span data-x="taux_plein_base" data-f="p">50 %</span></td></tr>
+<tr><td>Trimestres manquants, départ avant <span data-x="age_taux_plein_automatique" data-f="n">67</span> ans</td><td><span data-x="taux_plein_base" data-f="p">50 %</span> − <span data-x="decote_point_par_trimestre" data-f="p3">0,625 %</span> par trimestre manquant, au plus <span data-x="decote_trimestres_max" data-f="n">20</span> trimestres</td></tr>
+<tr><td>Décote maximale</td><td>Taux plancher : <span data-x="taux_plancher_base" data-f="p">37,5 %</span></td></tr>
+<tr><td>Trimestres au-delà de la durée requise, après l'âge légal</td><td>Surcote : + <span data-x="surcote_taux_par_trimestre" data-f="p">1,25 %</span> de pension par trimestre</td></tr></table>
+<p>Les trimestres manquants retenus sont <b>le plus petit</b> de deux décomptes : ceux qui manquent pour atteindre la durée requise, ou ceux qui manquent pour atteindre <span data-x="age_taux_plein_automatique" data-f="n">67</span> ans.</p>
+<h2>3 · La durée d'assurance</h2>
+<ul><li>Un trimestre est validé par tranche de salaire égale à 150 heures au SMIC horaire, dans la limite de 4 trimestres par an.</li>
+<li>S'y ajoutent les périodes assimilées (chômage indemnisé, maladie, maternité…) et les trimestres de majoration (séquence 3).</li>
+<li>La durée requise dépend de l'année de naissance : voir l'étape « Durée de référence par génération ». Le rapport trimestres validés ÷ durée de référence est plafonné à 1.</li></ul>
+<div class="cas"><h3><span>1</span>SAM de 30 000 €, 4 trimestres manquants, durée de référence de <span data-x="duree_ref_13_trimestres" data-f="n">172</span> trimestres</h3>
+<ul><li>Taux : <span data-x="taux_plein_base" data-f="p">50 %</span> − 4 × <span data-x="decote_point_par_trimestre" data-f="p3">0,625 %</span> = <span data-x="taux_plein_base-4*decote_point_par_trimestre" data-f="p">47,5 %</span>.</li>
+<li>Durée : (<span data-x="duree_ref_13_trimestres-4" data-f="n">168</span> ÷ <span data-x="duree_ref_13_trimestres" data-f="n">172</span>).</li>
+<li>Pension : 30 000 × <span data-x="taux_plein_base-4*decote_point_par_trimestre" data-f="p">47,5 %</span> × <span data-x="duree_ref_13_trimestres-4" data-f="n">168</span> ÷ <span data-x="duree_ref_13_trimestres" data-f="n">172</span> = <b><span data-x="round(30000*(taux_plein_base-4*decote_point_par_trimestre)*(duree_ref_13_trimestres-4)/duree_ref_13_trimestres,2)" data-f="e2">13 918,60 €</span></b> par an, soit <span data-x="round(30000*(taux_plein_base-4*decote_point_par_trimestre)*(duree_ref_13_trimestres-4)/duree_ref_13_trimestres/12,2)" data-f="e2">1 159,88 €</span> par mois.</li></ul>
+<p class="comm">Les trimestres manquants pèsent deux fois : sur le taux (décote) et sur le rapport de durée (prorata).</p></div>
+<h2>4 · Taux de liquidation et taux de remplacement</h2>
+<ul><li><b>Taux de liquidation</b> : le taux appliqué au SAM (<span data-x="taux_plein_base" data-f="p">50 %</span> au plus).</li>
+<li><b>Taux de remplacement</b> : la retraite totale rapportée au dernier revenu d'activité. C'est l'indicateur qui parle au client.</li></ul>
+<div class="encadre"><b class="t">À retenir</b><ul><li>SAM : <span data-x="sam_nb_annees" data-f="n">25</span> meilleures années, chacune plafonnée au PASS.</li><li>Décote sur le taux, prorata sur la durée : les deux se cumulent.</li><li>À <span data-x="age_taux_plein_automatique" data-f="n">67</span> ans, plus de décote, mais le prorata demeure.</li></ul></div>
+<h2>Sources</h2><ul class="sources"><li>Code de la sécurité sociale, art. L351-1 (calcul de la pension), R351-27 (taux et décote), R351-29 (salaire annuel moyen), R351-9 (validation des trimestres), sur legifrance.gouv.fr</li><li>L'Assurance retraite, lassuranceretraite.fr : calcul de la retraite de base</li><li>Valeurs : paramètres du parcours TMK (Admin-fiscalité) et table des durées de référence, lus à l'ouverture de la page</li></ul>
+<p class="source">Montants et taux calculés à l'ouverture de la page (<span id="src">valeurs embarquées</span>).</p></main>
+<footer>TMK Performances - N° Siret : 49841924100027 - Code NAF : 8559A</footer>
+<script>
+const SB_URL="https://ibkvyjlglwufxvzxnysa.supabase.co", SB_KEY="sb_publishable_xUfZHSOHf4TnBRRyzU_qJA_TcXIMSKX", P={"age_taux_plein_automatique": 67, "decote_point_par_trimestre": 0.00625, "decote_trimestres_max": 20, "duree_ref_13_trimestres": 172, "pass": 48060, "sam_nb_annees": 25, "surcote_taux_par_trimestre": 0.0125, "taux_plancher_base": 0.375, "taux_plein_base": 0.5};
+let SOURCE='valeurs embarquées';
+const fr=(x,d)=>Number(x).toLocaleString('fr-FR',{minimumFractionDigits:d,maximumFractionDigits:d});
+const ent=x=>Math.abs(x-Math.round(x))<1e-9;
+const F={e0:x=>fr(Math.round(x),0)+' €',e2:x=>fr(x,2)+' €',eu:x=>(ent(x)?fr(x,0):fr(x,2))+' €',n:x=>ent(x)?fr(x,0):fr(x,2),
+ p:x=>{const v=+(x*100).toFixed(4);return (ent(v)?fr(v,0):Number(v).toLocaleString('fr-FR',{maximumFractionDigits:2}))+' %';},
+ p3:x=>Number(+(x*100).toFixed(4)).toLocaleString('fr-FR',{maximumFractionDigits:3})+' %',
+ pt:x=>{const v=+(x*100).toFixed(4);return (ent(v)?fr(v,0):fr(v,2))+' points';}};
+const round=(x,d=0)=>Math.round(x*10**d)/10**d, least=Math.min, greatest=Math.max;
+function calculer(){
+  document.querySelectorAll('[data-x]').forEach(el=>{
+    try{const f=new Function(...Object.keys(P),'round','least','greatest','return ('+el.dataset.x+');');
+        el.textContent=(F[el.dataset.f]||F.n)(f(...Object.values(P),round,least,greatest));}catch(e){el.textContent='—';}
+  });
+  const s=document.getElementById('src'); if(s) s.textContent=SOURCE;
+}
+async function charger(){
+  calculer();
+  try{
+    const tabs=['parametres_parcours','parametres_prevoyance','parametres_epargne','parametres_tns'];
+    const r=await Promise.all(tabs.map(t=>fetch(SB_URL+'/rest/v1/'+t+'?select=cle,valeur&apikey='+encodeURIComponent(SB_KEY)).then(x=>{if(!x.ok)throw 0;return x.json();})));
+    let n=0; r.flat().forEach(o=>{ if(o.cle in P && o.valeur!==null){P[o.cle]=Number(o.valeur);n++;} });
+    try{const g=await fetch(SB_URL+'/rest/v1/duree_reference?select=id,trimestres&apikey='+encodeURIComponent(SB_KEY)).then(x=>{if(!x.ok)throw 0;return x.json();});
+      g.forEach(o=>{const k='duree_ref_'+o.id+'_trimestres'; if(k in P && o.trimestres!=null){P[k]=Number(o.trimestres);n++;}});}catch(e){}
+    if(n) SOURCE='valeurs en vigueur, lues dans les paramètres du parcours';
+  }catch(e){}
+  calculer();
+}
+charger();
+</script></body></html>
