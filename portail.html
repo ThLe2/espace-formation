@@ -3238,6 +3238,11 @@ textarea:focus{border-color:var(--prune); outline:none; box-shadow:0 0 0 3px var
               : '') +
             (enAttente ? '' : indicateur(res, e)) +
             (enAttente ? '' : verdict(res, e));
+    /* 18/12/2026 : regle.restituer_corrige à false (ex. études de cas de
+       l'épargne) : ni réponse modèle ni points attendus après la remise — le
+       corrigé est remis plus tard. Le stagiaire relit son texte et peut
+       télécharger sa copie (regle.copie_telechargeable). */
+    var masquerCorrige = !!(e && e.regle && e.regle.restituer_corrige === false);
     if (res.detail && res.detail.length) {
       h += '<ul class="corrige">';
       res.detail.forEach(function (d) {
@@ -3288,7 +3293,7 @@ textarea:focus{border-color:var(--prune); outline:none; box-shadow:0 0 0 3px var
         }
         /* Auto-évaluation : en mode autonome, les points de la réponse modèle
            (attendu.a_cocher) se cochent par le stagiaire. Rien n'est noté. */
-        var aCocher = autonome && d.attendu.a_cocher && d.attendu.a_cocher.length ? d.attendu.a_cocher : null;
+        var aCocher = autonome && !masquerCorrige && d.attendu.a_cocher && d.attendu.a_cocher.length ? d.attendu.a_cocher : null;
         /* 30/11/2026 : une réponse fausse affiche la bonne réponse (et celle
            donnée), sauf si l'étape interdit de restituer le corrigé. Les
            exercices sans explication n'affichaient que « réponse incorrecte ». */
@@ -3304,10 +3309,10 @@ textarea:focus{border-color:var(--prune); outline:none; box-shadow:0 0 0 3px var
         }
         h += '<li class="' + c + '"><strong>' + forme(enonces[ref] || d.enonce || ref) + '</strong>' +
              (d.juste === true ? ' — réponse correcte' : d.juste === false ? ' — réponse incorrecte'
-               : autonome ? ' — comparez votre texte à la réponse modèle' : ' — à corriger par le formateur') +
+               : autonome ? (masquerCorrige ? ' — réponse enregistrée' : ' — comparez votre texte à la réponse modèle') : ' — à corriger par le formateur') +
              bonne +
              ((autonome || enAttente) && texte ? '<span class="texte-stagiaire"><em>Votre texte :</em>\n' + echappe(texte) + '</span>' : '') +
-             (enAttente ? '' : explication(d.explication, true)) +
+             (enAttente || masquerCorrige ? '' : explication(d.explication, true)) +
              (aCocher ? '<div class="autoeval"><p class="eyebrow">Cochez les points que votre réponse contenait</p>' +
                aCocher.map(function (x) { return '<label><input type="checkbox" class="autoeval-case"> ' + echappe(x) + '</label>'; }).join('') +
                '<p class="muted autoeval-bilan" style="font-size:.85rem"></p></div>' : '') + '</li>';
@@ -3315,8 +3320,13 @@ textarea:focus{border-color:var(--prune); outline:none; box-shadow:0 0 0 3px var
       h += '</ul>';
     }
     var avecCorrige = corrigeTelechargeable(e) && res.detail && res.detail.length;
+    if (masquerCorrige && avecCorrige) {
+      h += '<p class="note">Le corrigé de cette étude de cas vous sera ouvert après l\'évaluation finale. ' +
+           'Téléchargez dès maintenant votre copie avec le bouton ci-dessous : vous pourrez la comparer au corrigé.</p>';
+    }
     h += '</div><div class="actions">' +
-         (avecCorrige ? '<button type="button" class="btn btn-clair" id="telecharger-corrige">Télécharger mon corrigé</button>' : '') +
+         (avecCorrige ? '<button type="button" class="btn btn-clair" id="telecharger-corrige">' +
+           (e.regle && e.regle.restituer_corrige === false ? 'Télécharger ma copie' : 'Télécharger mon corrigé') + '</button>' : '') +
          boutonSuivant() + '</div>';
     p.innerHTML = h;
     if (avecCorrige) $('#telecharger-corrige').addEventListener('click', function () { telechargerCorrige(e, res); });
@@ -3341,8 +3351,12 @@ textarea:focus{border-color:var(--prune); outline:none; box-shadow:0 0 0 3px var
      fabriqué dans le navigateur à partir de la copie corrigée déjà renvoyée
      par le serveur : rien de plus ne sort de la base. */
   function corrigeTelechargeable(e) {
-    if (!e || e.type !== 'qcm') return false;
+    if (!e) return false;
     var r = e.regle || {};
+    /* 18/12/2026 : regle.copie_telechargeable ouvre aussi le téléchargement de
+       sa copie sur une étude de cas ou un exercice (ex. études de cas de
+       l'épargne, à comparer au corrigé remis après l'évaluation finale). */
+    if (e.type !== 'qcm') return r.copie_telechargeable === true;
     if (r.satisfaction) return false;
     if (r.corrige_telechargeable === true || r.corrige_telechargeable === false) return r.corrige_telechargeable;
     return /-m\d+-qcm$/.test(e.ref || '');
@@ -3355,6 +3369,9 @@ textarea:focus{border-color:var(--prune); outline:none; box-shadow:0 0 0 3px var
     }
     function nb(x) { return String(Number(x)).replace('.', ','); }
     function liste(v) { return v == null ? [] : (Array.isArray(v) ? v : [v]); }
+    /* Copie seule : l'étape interdit de restituer le corrigé (restituer_corrige
+       à false) — on ne met dans le fichier que l'énoncé et la réponse. */
+    var copieSeule = !!(e.regle && e.regle.restituer_corrige === false);
     var st = etat.stagiaire || {};
     var quand = res.soumise_le ? new Date(res.soumise_le) : new Date();
     var date = quand.toLocaleDateString('fr-FR') + ' à ' +
@@ -3367,7 +3384,7 @@ textarea:focus{border-color:var(--prune); outline:none; box-shadow:0 0 0 3px var
                (d.theme ? ' · ' + esc(d.theme) : '') + ' · <strong>' + libelle + '</strong></p>' +
                '<p class="enonce">' + forme(d.enonce || '') + '</p>';
       var props = Array.isArray(d.propositions) ? d.propositions : [];
-      var bonnes = liste(d.attendu && d.attendu.index), miennes = liste(d.donnee && d.donnee.index);
+      var bonnes = copieSeule ? [] : liste(d.attendu && d.attendu.index), miennes = liste(d.donnee && d.donnee.index);
       if (props.length) {
         corps += '<ul class="props">' + props.map(function (pr, k) {
           var bonne = bonnes.indexOf(k) >= 0, mienne = miennes.indexOf(k) >= 0;
@@ -3382,17 +3399,17 @@ textarea:focus{border-color:var(--prune); outline:none; box-shadow:0 0 0 3px var
         var vueL = lettreHtml(d.donnee.texte);
         corps += '<div class="bloc"><p class="tit">Votre réponse</p>' + (vueL || '<p class="txt">' + esc(d.donnee.texte) + '</p>') + '</div>';
       }
-      if (d.trouves || d.manquants) {
+      if (!copieSeule && (d.trouves || d.manquants)) {
         corps += '<ul class="elements">' +
           (d.trouves || []).map(function (x) { return '<li class="ok">✓ ' + esc(x) + '</li>'; }).join('') +
           (d.manquants || []).map(function (x) { return '<li class="ko">✗ ' + esc(x) + ' — absent de votre réponse</li>'; }).join('') +
           '</ul>';
       }
-      if (d.attendu && d.attendu.a_cocher && d.attendu.a_cocher.length) {
+      if (!copieSeule && d.attendu && d.attendu.a_cocher && d.attendu.a_cocher.length) {
         corps += '<div class="bloc"><p class="tit">Points attendus</p><ul class="attendus">' +
           d.attendu.a_cocher.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ul></div>';
       }
-      if (d.explication) corps += '<div class="bloc expl"><p class="tit">Explication</p><p class="txt">' + forme(texteBrut(d.explication)) + '</p></div>';
+      if (!copieSeule && d.explication) corps += '<div class="bloc expl"><p class="tit">Explication</p><p class="txt">' + forme(texteBrut(d.explication)) + '</p></div>';
       if (d.source) corps += '<p class="source">Source : ' + esc(d.source) + '</p>';
       corps += '</section>';
     });
@@ -3400,7 +3417,7 @@ textarea:focus{border-color:var(--prune); outline:none; box-shadow:0 0 0 3px var
     var score = niv ? '<p class="score">' + (formeIndicateur(e) === 'mention' ? '' : niv[formeIndicateur(e)] + ' ') + niv.mention + '</p>' : '';
     var page = '<!DOCTYPE html><html lang="fr"><head><meta charset="utf-8">' +
       '<meta name="viewport" content="width=device-width, initial-scale=1">' +
-      '<title>Corrigé — ' + esc(e.titre) + '</title><style>' +
+      '<title>' + (copieSeule ? 'Ma copie — ' : 'Corrigé — ') + esc(e.titre) + '</title><style>' +
       'body{font-family:Segoe UI,Arial,sans-serif;color:#2B2330;max-width:820px;margin:0 auto;padding:2rem 1.25rem;line-height:1.5}' +
       'header{border-bottom:3px solid #5E1349;padding-bottom:1rem;margin-bottom:1.5rem}' +
       '.sur{font-size:.78rem;letter-spacing:.08em;text-transform:uppercase;color:#7A6B76;margin:0}' +
@@ -3421,7 +3438,7 @@ textarea:focus{border-color:var(--prune); outline:none; box-shadow:0 0 0 3px var
       '.source{font-size:.8rem;color:#7A6B76;margin:.5rem 0 0}' +
       'footer{margin-top:2rem;font-size:.8rem;color:#7A6B76;border-top:1px solid #E7DCE3;padding-top:.8rem}' +
       '@media print{body{padding:0}.q{break-inside:avoid}}' +
-      '</style></head><body><header><p class="sur">Corrigé personnel</p>' +
+      '</style></head><body><header><p class="sur">' + (copieSeule ? 'Ma copie' : 'Corrigé personnel') + '</p>' +
       '<h1>' + esc(e.titre) + '</h1>' +
       '<p class="meta">' + esc(etat.seance && etat.seance.libelle || '') + '</p>' +
       '<p class="meta">' + esc((st.prenom || '') + ' ' + (st.nom || '')) + ' · remis le ' + esc(date) + '</p>' +
@@ -3430,7 +3447,7 @@ textarea:focus{border-color:var(--prune); outline:none; box-shadow:0 0 0 3px var
     var blob = new Blob([page], { type: 'text/html;charset=utf-8' });
     var a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
-    a.download = 'corrige_' + (e.ref || 'qcm') + '.html';
+    a.download = (copieSeule ? 'copie_' : 'corrige_') + (e.ref || 'qcm') + '.html';
     document.body.appendChild(a); a.click();
     setTimeout(function () { URL.revokeObjectURL(a.href); a.parentNode.removeChild(a); }, 1000);
   }
