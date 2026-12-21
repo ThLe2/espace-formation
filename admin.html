@@ -1312,6 +1312,56 @@ textarea.j-txt{width:100%;margin-top:.3rem;font-size:.86rem;min-height:0;height:
     });
     return l;
   }
+  /* 21/12/2026 : détail des questions corrigées automatiquement dans
+     « À corriger » (réponse donnée, réponse attendue, points), avec la
+     possibilité d'en modifier la note (eval.corriger_question). */
+  function jModifAuto(tent, d, rc, libelle) {
+    var pts = Number(d.points) || 0, note = noteQuestion(d, rc), cle = tent + '|' + d.question;
+    return '<div class="correction-question" style="margin-top:.4rem">' +
+      (rc ? '<span class="etat ok" style="font-size:.7rem">note modifiée</span>' : '') +
+      '<label>' + echappe(libelle || 'Note') + ' (sur ' + nombre(pts) + ')<input type="number" min="0" max="' + pts + '" step="0.25" data-jautonote="' +
+        echappe(cle) + '"' + (note != null ? ' value="' + Math.round(note * 100) / 100 + '"' : '') + '></label>' +
+      '<label class="large">Commentaire<input type="text" maxlength="500" data-jautocom="' + echappe(cle) + '" placeholder="Facultatif"></label>' +
+      '<button class="btn-mini" data-jautoval="' + echappe(cle) + '">Enregistrer la note</button></div>';
+  }
+  function jAutos(tent, cp, autos) {
+    if (!autos.length) return '';
+    var tot = 0, obt = 0, ko = [];
+    var lignes = autos.map(function (a) {
+      var d = a.d, rc = cp.corr[d.question], pts = Number(d.points) || 0, n = noteQuestion(d, rc);
+      tot += pts; obt += n == null ? 0 : n;
+      var bon = n != null && n >= pts;
+      if (!bon) ko.push('Q' + a.num);
+      return '<tr><td style="white-space:pre-line"><strong>Q' + a.num + '.</strong> ' + forme(d.enonce || d.question) + '</td>' +
+        '<td style="white-space:pre-line">' + '<span class="' + (bon ? 'el-ok' : 'el-ko') + '">' + echappe(texteReponse(d)) + '</span></td>' +
+        '<td>' + echappe(texteAttendu(d)) + '</td>' +
+        '<td style="white-space:nowrap">' + pastille(n, pts) +
+        ' <button class="btn-mini" data-jautomod="' + echappe(tent + '|' + d.question) + '">Modifier</button></td></tr>' +
+        '<tr hidden data-jautozone="' + echappe(tent + '|' + d.question) + '"><td colspan="4">' + jModifAuto(tent, d, rc) + '</td></tr>';
+    }).join('');
+    return '<details class="bloc-auto"' + (ko.length ? ' open' : '') + '><summary><strong>Questions corrigées automatiquement — ' +
+      nombre(obt) + ' / ' + nombre(tot) + '</strong>' +
+      (ko.length ? ' <span class="muted">· à revoir : ' + ko.join(', ') + '</span>' : ' <span class="muted">· aucune erreur</span>') +
+      '</summary><table class="table-copie"><tr><th>Question</th><th>Réponse donnée</th><th>Attendu</th><th>Points</th></tr>' +
+      lignes + '</table></details>';
+  }
+  function jBrancherAutos(z) {
+    Array.prototype.forEach.call(z.querySelectorAll('[data-jautomod]'), function (b) {
+      b.addEventListener('click', function () {
+        var zone = z.querySelector('[data-jautozone="' + b.dataset.jautomod + '"]');
+        if (zone) zone.hidden = !zone.hidden;
+      });
+    });
+    Array.prototype.forEach.call(z.querySelectorAll('[data-jautoval]'), function (b) {
+      b.addEventListener('click', function () {
+        var cle = b.dataset.jautoval, p = cle.split('|');
+        var v = String(z.querySelector('[data-jautonote="' + cle + '"]').value).replace(',', '.');
+        var com = (z.querySelector('[data-jautocom="' + cle + '"]').value || '').trim();
+        if (v === '' || isNaN(Number(v))) { alerte('#j-msg', 'Saisissez une note.'); return; }
+        jNoter([{ tent: +p[0], ref: p.slice(1).join('|'), note: Number(v) }], Number(v), b, com || 'Note modifiée par le formateur');
+      });
+    });
+  }
   function jCorrigerStagiaire(doutes) {
     var z = $('#j-contenu'), stags = jStagiaires();
     if (!stags.length) { z.innerHTML = '<p class="muted">Aucun stagiaire pour cette séance.</p>'; return; }
@@ -1336,13 +1386,16 @@ textarea.j-txt{width:100%;margin-top:.3rem;font-size:.86rem;min-height:0;height:
       var its = J.items.filter(function (i) { return i.tent === r.tentative_id; }).sort(function (a, b2) { return a.num - b2.num; });
       /* 14/12/2026 : réponses rédigées non notées (auto-correction) : affichées
          en lecture seule, sans note à mettre. */
-      var cp = J.copies && J.copies[r.tentative_id], libres = [], dictees = [];
+      var cp = J.copies && J.copies[r.tentative_id], libres = [], dictees = [], autos = [];
       if (cp) cp.detail.forEach(function (d, k) {
         if (estRedigee(d) && estAutonome(d) && d.donnee && String(d.donnee.texte || '').trim()) libres.push({ d: d, num: k + 1 });
         /* 21/12/2026 : la dictée (corrigée automatiquement) n'affichait que sa
            note. On montre le nombre de fautes, la liste des erreurs, le texte
            saisi et le texte de référence, en lecture seule. */
         if (d.fautes != null) dictees.push({ d: d, num: k + 1 });
+        /* 21/12/2026 : les questions à choix (et numériques) n'étaient résumées
+           que par « corrigées automatiquement ». On les détaille. */
+        else if (!estRedigee(d) && !estAutonome(d)) autos.push({ d: d, num: k + 1 });
       });
       var sr = its.filter(function (i) { return i.statut === 'sur'; });
       var res = r.score_auto != null && r.bareme_total ? nombre(r.score_auto) + ' / ' + nombre(r.bareme_total) : '';
@@ -1372,9 +1425,11 @@ textarea.j-txt{width:100%;margin-top:.3rem;font-size:.86rem;min-height:0;height:
             '<details><summary>Texte saisi par le stagiaire</summary><div class="redac-txt" style="margin:.4rem 0 0;white-space:pre-line">' +
               echappe(d.donnee && d.donnee.texte != null ? d.donnee.texte : '') + '</div></details>' +
             (ref ? '<details><summary>Texte de référence</summary><div class="redac-txt" style="margin:.4rem 0 0;white-space:pre-line">' +
-              forme(ref) + '</div></details>' : '') + '</div>';
+              forme(ref) + '</div></details>' : '') +
+            jModifAuto(r.tentative_id, d, cp.corr[d.question], 'Note de la dictée') + '</div>';
         }).join('') +
-        (its.length || libres.length || dictees.length ? '' : '<p class="muted" style="font-size:.84rem;margin:.3rem 0">Questions à choix, corrigées automatiquement.</p>') +
+        jAutos(r.tentative_id, cp, autos) +
+        (its.length || libres.length || dictees.length || autos.length ? '' : '<p class="muted" style="font-size:.84rem;margin:.3rem 0">Questions à choix, corrigées automatiquement.</p>') +
         (sr.length ? '<div class="j-lot"><span>' + sr.length + ' pré-note' + (sr.length > 1 ? 's' : '') + ' sûre' + (sr.length > 1 ? 's' : '') + ' sur ce rendu</span>' +
           '<button class="btn-mini" data-jlotrendu="' + r.tentative_id + '">Valider ' + (sr.length > 1 ? 'les ' + sr.length + ' pré-notes' : 'la pré-note') + '</button></div>' : '') +
         '<details class="j-comd"' + (J.coms.rendu[r.tentative_id] || J.brouillons[bc] ? ' open' : '') + '>' +
@@ -1395,6 +1450,7 @@ textarea.j-txt{width:100%;margin-top:.3rem;font-size:.86rem;min-height:0;height:
       (idx < stags.length - 1 ? ' <button class="btn btn-secondaire" data-jnav="1">Stagiaire suivant →</button>' : '') + '</div></div>';
     z.innerHTML = h;
     jBrancherCartes(z);
+    jBrancherAutos(z);
     $('#j-stag').addEventListener('change', function () { J.stag = this.value; jDessiner(); window.scrollTo(0, 0); });
     Array.prototype.forEach.call(z.querySelectorAll('[data-jnav]'), function (b) {
       b.addEventListener('click', function () {
