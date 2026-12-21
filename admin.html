@@ -1730,12 +1730,17 @@ textarea.j-txt{width:100%;margin-top:.3rem;font-size:.86rem;min-height:0;height:
       return Promise.resolve();
     }
     var ids = ouvertes.map(function (s) { return s.id; }).join(',');
+    var idsExamen = ouvertes.filter(estSeanceExamen).map(function (s) { return s.id; });
+    surveillerExamens(idsExamen.length > 0);
+    var pInc = idsExamen.length
+      ? appeler('eval', 'incidents_epreuve', { p_sessions: idsExamen }).catch(function () { return []; })
+      : Promise.resolve([]);
     return lire('lms', 'v_suivi_jour?select=*&session_id=in.(' + ids + ')')
       .then(function (lignes) {
-        return lire('lms', 'prolongations?select=session_id,stagiaire_id,cloture' +
+        return Promise.all([lire('lms', 'prolongations?select=session_id,stagiaire_id,cloture' +
                     '&stagiaire_id=not.is.null&session_id=in.(' + ids + ')')
-          .catch(function () { return []; })
-          .then(function (pr) { PROLONGATIONS = pr || []; dessinerOuvertes(ouvertes, lignes || []); });
+          .catch(function () { return []; }), pInc])
+          .then(function (r) { PROLONGATIONS = r[0] || []; INCIDENTS = r[1] || []; dessinerOuvertes(ouvertes, lignes || []); });
       })
       .catch(function (e) {
         $('#ouvertes').innerHTML = '<div class="message err">' + echappe(e.message) + '</div>';
@@ -1748,6 +1753,47 @@ textarea.j-txt{width:100%;margin-top:.3rem;font-size:.86rem;min-height:0;height:
     'bloqué — à appeler': 'alerte', 'non connecté — à appeler': 'alerte', 'exclu': 'alerte'
   };
   var PROLONGATIONS = [];
+  /* Examen surveillé (21/12/2026) : sorties de la page et du plein écran signalées
+     en direct par le portail (eval.incidents_epreuve). Rafraîchi toutes les 15 s
+     tant qu'une épreuve à durée imposée est ouverte. */
+  var INCIDENTS = [], CODES_EXAMEN = ['iobsp-examen-qcm', 'iobsp-examen-simples'], MINUTEUR_SURV = null;
+  function estSeanceExamen(s) { return CODES_EXAMEN.indexOf(s.da_code) >= 0; }
+  function surveillerExamens(oui) {
+    if (oui && !MINUTEUR_SURV) MINUTEUR_SURV = setInterval(function () {
+      var z = $('#ouvertes');
+      if (z && z.offsetParent !== null && !document.hidden) chargerOuvertes();
+    }, 15000);
+    if (!oui && MINUTEUR_SURV) { clearInterval(MINUTEUR_SURV); MINUTEUR_SURV = null; }
+  }
+  function heureCourte(iso) { return new Date(iso).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit', second: '2-digit' }); }
+  function dureeCourte(s) { s = s || 0; return s < 60 ? s + ' s' : Math.floor(s / 60) + ' min ' + ('0' + (s % 60)).slice(-2) + ' s'; }
+  function incidentsDe(sessionId, stagiaireId) {
+    return INCIDENTS.filter(function (i) { return i.session_id === sessionId && (!stagiaireId || i.stagiaire_id === stagiaireId); });
+  }
+  function celluleSurveillance(sessionId, stagiaireId) {
+    var l = incidentsDe(sessionId, stagiaireId);
+    if (!l.length) return '<span class="etat ok">aucune sortie</span>';
+    var so = l.filter(function (i) { return i.type === 'sortie'; }), pe = l.length - so.length;
+    var hors = so.reduce(function (a, i) { return a + (i.duree_s || 0); }, 0), enCours = l.some(function (i) { return i.en_cours; });
+    return '<span class="etat ' + (enCours ? 'alerte' : 'attention') + '">' +
+      (enCours ? 'HORS DE LA PAGE · ' : '') + so.length + ' sortie' + (so.length > 1 ? 's' : '') + ' (' + dureeCourte(hors) + ')' +
+      (pe ? ' · plein écran quitté ' + pe + ' fois' : '') + '</span>' +
+      '<br><span class="muted" style="font-size:.8rem">dernière à ' + heureCourte(l[0].debut) + '</span>';
+  }
+  function bandeauSurveillance(sessionId) {
+    var l = incidentsDe(sessionId), enCours = l.filter(function (i) { return i.en_cours; });
+    var h = '<div class="message ' + (enCours.length ? 'err' : 'ok') + '" style="margin:.4rem 0 .8rem">' +
+      '<strong>Surveillance de l\'épreuve</strong> — actualisée toutes les 15 secondes. ';
+    if (!l.length) return h + 'Aucune sortie de la page signalée.</div>';
+    if (enCours.length) h += '<br>En ce moment hors de la page : ' + enCours.map(function (i) {
+      return '<strong>' + echappe(i.prenom + ' ' + String(i.nom || '').toUpperCase()) + '</strong> (depuis ' + heureCourte(i.debut) + ')';
+    }).join(', ') + '.';
+    h += '<br>Derniers signalements : ' + l.slice(0, 6).map(function (i) {
+      return heureCourte(i.debut) + ' ' + echappe(i.prenom + ' ' + String(i.nom || '').toUpperCase()) + ' — ' +
+        (i.type === 'sortie' ? 'sortie de la page' + (i.en_cours ? ' (en cours)' : ' (' + dureeCourte(i.duree_s) + ')') : 'plein écran quitté');
+    }).join(' · ') + '</div>';
+    return h;
+  }
   function clotureIndividuelle(sessionId, stagiaireId) {
     var m = null;
     PROLONGATIONS.forEach(function (p) {
@@ -1812,8 +1858,10 @@ textarea.j-txt{width:100%;margin-top:.3rem;font-size:.86rem;min-height:0;height:
            (modeFormateur() ? '' : ' <button class="btn-mini" data-prolonger="' + s.id +
              '">Prolonger la séance</button>') + '</p>';
       if (!l.length) { h += '<p class="muted">Aucun stagiaire inscrit à cette séance.</p>'; return; }
+      var surv = estSeanceExamen(s);
+      if (surv) h += bandeauSurveillance(s.id);
       h += '<table><tr><th>Stagiaire</th><th>Arrivée</th><th>Dernière activité</th>' +
-           '<th>Étapes</th><th>État</th><th>Téléphone</th>' + (decider ? '<th>Accès</th>' : '') + '</tr>';
+           '<th>Étapes</th><th>État</th>' + (surv ? '<th>Surveillance</th>' : '') + '<th>Téléphone</th>' + (decider ? '<th>Accès</th>' : '') + '</tr>';
       l.sort(function (a, b2) { return String(a.nom || '').localeCompare(String(b2.nom || '')); })
        .forEach(function (x) {
         h += '<tr><td>' + echappe(x.nom) + ' ' + echappe(x.prenom) + '</td>' +
@@ -1822,6 +1870,7 @@ textarea.j-txt{width:100%;margin-top:.3rem;font-size:.86rem;min-height:0;height:
              '<td>' + (x.etapes_faites || 0) + ' / ' + (x.etapes_total || 0) + '</td>' +
              '<td><span class="etat ' + (CLASSE_ETAT[x.etat] || 'neutre') + '">' +
                  echappe(x.etat) + '</span></td>' +
+             (surv ? '<td>' + (x.stagiaire_id ? celluleSurveillance(s.id, x.stagiaire_id) : '—') + '</td>' : '') +
              '<td>' + echappe(x.telephone || '—') + '</td>' +
              (decider ? '<td>' + (x.stagiaire_id
                ? '<button class="btn-mini" data-acces="' + (x.etat === 'exclu' ? 'reintegrer' : 'exclure') +
@@ -4435,15 +4484,32 @@ textarea.j-txt{width:100%;margin-top:.3rem;font-size:.86rem;min-height:0;height:
       })
       .catch(function (e) { $('#ex-liste').innerHTML = '<div class="message err">' + echappe(e.message) + '</div>'; });
   }
+  /* Examen surveillé (21/12/2026) : chaque sortie est signalée, sans seuil. */
+  function exSurveillance(cp) {
+    var s = cp && cp.suivi;
+    if (!s) return '';
+    var t = (s.sorties || 0) + ' sortie' + ((s.sorties || 0) > 1 ? 's' : '') + ' de la page';
+    if (s.sorties) t += ' (' + Math.round((s.hors_page_s || 0) / 60 * 10) / 10 + ' min)';
+    if (s.plein_ecran) t += ', plein écran quitté ' + s.plein_ecran + ' fois';
+    if (s.collages) t += ', ' + s.collages + ' collage' + (s.collages > 1 ? 's' : '');
+    return t;
+  }
+  function exSurvCellule(cp) {
+    var t = exSurveillance(cp); if (!t) return '—';
+    var rien = !cp.suivi.sorties && !cp.suivi.plein_ecran && !cp.suivi.collages;
+    return '<span class="etat ' + (rien ? 'ok' : 'alerte') + '">' + echappe(t) + '</span>';
+  }
   function dessinerExamen() {
     var L = EXAMEN.lignes;
     if (!L.length) { $('#ex-liste').innerHTML = '<p class="muted">Aucun stagiaire inscrit à ces épreuves pour ce groupe.</p>'; $('#ex-tout').disabled = true; return; }
-    var h = '<table><thead><tr><th>Stagiaire</th><th>QCM /55</th><th>Questions simples /45</th><th>Total /100</th><th>Taux</th><th>Résultat</th><th>Documents</th></tr></thead><tbody>';
+    var h = '<table><thead><tr><th>Stagiaire</th><th>QCM /55</th><th>Questions simples /45</th><th>Total /100</th><th>Taux</th><th>Résultat</th><th>Surveillance</th><th>Documents</th></tr></thead><tbody>';
     L.forEach(function (l, i) {
       h += '<tr><td>' + echappe((l.civilite || '') + ' ' + l.prenom + ' ' + l.nom.toUpperCase()) + (l.sorti ? ' <span class="muted">(sorti)</span>' : '') + '</td>' +
         '<td>' + (l.cq ? nombre(l.bq) : '—') + '</td><td>' + (l.cs ? nombre(l.bs) : '—') + '</td>' +
         '<td>' + (l.total != null ? nombre(l.total) : '—') + '</td><td>' + (l.taux != null ? nombre(l.taux) + ' %' : '—') + '</td>' +
-        '<td>' + (l.res ? '<span class="etat ' + (l.res === 'Acquis' ? 'ok' : 'attention') + '">' + l.res + '</span>' : '<span class="muted">épreuve manquante</span>') + '</td><td>' +
+        '<td>' + (l.res ? '<span class="etat ' + (l.res === 'Acquis' ? 'ok' : 'attention') + '">' + l.res + '</span>' : '<span class="muted">épreuve manquante</span>') + '</td>' +
+        '<td style="font-size:.85rem">' + (l.cq ? 'QCM : ' + exSurvCellule(l.cq) : '') + (l.cq && l.cs ? '<br>' : '') +
+        (l.cs ? 'Questions simples : ' + exSurvCellule(l.cs) : '') + '</td><td>' +
         (l.cq ? '<button class="btn-mini" data-ex="qcm" data-i="' + i + '">Copie QCM</button> ' : '') +
         (l.cs ? '<button class="btn-mini" data-ex="sim" data-i="' + i + '">Copie questions simples</button> ' : '') +
         (l.cq ? '<button class="btn-mini" data-ex="corr-qcm" data-i="' + i + '">Corriger QCM</button> ' : '') +
@@ -4470,7 +4536,8 @@ textarea.j-txt{width:100%;margin-top:.3rem;font-size:.86rem;min-height:0;height:
         columnStyles: { 0: { fontStyle: 'bold', fillColor: [244, 230, 238], textColor: PRUNE, cellWidth: 40 } },
         body: [['Stagiaire', pdfTexte((l.civilite || '') + ' ' + l.prenom + ' ' + l.nom.toUpperCase())], ['Identifiant', pdfTexte(l.identifiant || '')],
                ['Groupe', pdfTexte($('#ex-groupe').selectedOptions[0] ? $('#ex-groupe').selectedOptions[0].textContent : '')],
-               ['Remise', dateFr(cp.soumise_le, true) + (cp.hors_delai ? ' — après la fin du temps imparti' : '')], ['Bonnes réponses', nombre(bonnes) + ' / ' + n + ' (' + nombre(100 * bonnes / n) + ' %)']] });
+               ['Remise', dateFr(cp.soumise_le, true) + (cp.hors_delai ? ' — après la fin du temps imparti' : '')],
+               ['Surveillance', pdfTexte(exSurveillance(cp) || 'non enregistrée')], ['Bonnes réponses', nombre(bonnes) + ' / ' + n + ' (' + nombre(100 * bonnes / n) + ' %)']] });
       var lignes = cp.detail.map(function (d, i) {
         var note = exNoteQuestion(cp, d), c = cp.corrections[d.question];
         var props = d.propositions || [], don = d.donnee || {}, att = d.attendu || {};
@@ -4598,7 +4665,8 @@ textarea.j-txt{width:100%;margin-top:.3rem;font-size:.86rem;min-height:0;height:
         (r[0] || []).forEach(function (t) {
           copies[t.id] = { id: t.id, soumise_le: t.soumise_le, score_auto: t.score_auto, bareme_total: t.bareme_total,
                            detail: (t.reponses && t.reponses.detail) || [], annotations: [], corrections: {},
-                           hors_delai: !!(t.reponses && t.reponses.hors_delai) };
+                           hors_delai: !!(t.reponses && t.reponses.hors_delai),
+                           suivi: (t.reponses && t.reponses.reponses && t.reponses.reponses._suivi) || null };
         });
         (r[1] || []).forEach(function (a) { if (copies[a.tentative_id]) copies[a.tentative_id].annotations.push(a); });
         (r[2] || []).forEach(function (c) {
