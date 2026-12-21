@@ -1336,9 +1336,13 @@ textarea.j-txt{width:100%;margin-top:.3rem;font-size:.86rem;min-height:0;height:
       var its = J.items.filter(function (i) { return i.tent === r.tentative_id; }).sort(function (a, b2) { return a.num - b2.num; });
       /* 14/12/2026 : réponses rédigées non notées (auto-correction) : affichées
          en lecture seule, sans note à mettre. */
-      var cp = J.copies && J.copies[r.tentative_id], libres = [];
+      var cp = J.copies && J.copies[r.tentative_id], libres = [], dictees = [];
       if (cp) cp.detail.forEach(function (d, k) {
         if (estRedigee(d) && estAutonome(d) && d.donnee && String(d.donnee.texte || '').trim()) libres.push({ d: d, num: k + 1 });
+        /* 21/12/2026 : la dictée (corrigée automatiquement) n'affichait que sa
+           note. On montre le nombre de fautes, la liste des erreurs, le texte
+           saisi et le texte de référence, en lecture seule. */
+        if (d.fautes != null) dictees.push({ d: d, num: k + 1 });
       });
       var sr = its.filter(function (i) { return i.statut === 'sur'; });
       var res = r.score_auto != null && r.bareme_total ? nombre(r.score_auto) + ' / ' + nombre(r.bareme_total) : '';
@@ -1352,7 +1356,25 @@ textarea.j-txt{width:100%;margin-top:.3rem;font-size:.86rem;min-height:0;height:
             forme(l.d.enonce || l.d.question) + '</strong></span><span class="etat neutre">non noté</span></div>' +
             '<div class="redac-txt" style="margin:.4rem 0 0">' + echappe(l.d.donnee.texte) + '</div></div>';
         }).join('') +
-        (its.length || libres.length ? '' : '<p class="muted" style="font-size:.84rem;margin:.3rem 0">Questions à choix, corrigées automatiquement.</p>') +
+        dictees.map(function (l) {
+          var d = l.d, err = d.erreurs || [];
+          var liste = err.map(function (x) {
+            return x.donne == null ? '« ' + x.attendu + ' » oublié'
+                 : x.attendu == null ? '« ' + x.donne + ' » en trop'
+                 : '« ' + x.donne + ' » au lieu de « ' + x.attendu + ' »';
+          }).join('\n');
+          var ref = texteBrut(d.explication || '').replace(/^Texte de référence \([^)]*\)\s*:\s*/, '').replace(/^Réponse modèle\s*:\s*/, '');
+          return '<div class="redac-carte j-lecture"><div class="redac-tete"><span><span class="muted">Dictée</span><br><strong>' +
+            nombre(d.fautes) + ' faute' + (Number(d.fautes) > 1 ? 's' : '') + ' relevée' + (Number(d.fautes) > 1 ? 's' : '') +
+            '</strong></span><span class="etat neutre">corrigée automatiquement</span></div>' +
+            (liste ? '<details open><summary>Fautes relevées</summary><div class="redac-txt" style="margin:.4rem 0 0;white-space:pre-line">' +
+              echappe(liste) + '</div></details>' : '') +
+            '<details><summary>Texte saisi par le stagiaire</summary><div class="redac-txt" style="margin:.4rem 0 0;white-space:pre-line">' +
+              echappe(d.donnee && d.donnee.texte != null ? d.donnee.texte : '') + '</div></details>' +
+            (ref ? '<details><summary>Texte de référence</summary><div class="redac-txt" style="margin:.4rem 0 0;white-space:pre-line">' +
+              forme(ref) + '</div></details>' : '') + '</div>';
+        }).join('') +
+        (its.length || libres.length || dictees.length ? '' : '<p class="muted" style="font-size:.84rem;margin:.3rem 0">Questions à choix, corrigées automatiquement.</p>') +
         (sr.length ? '<div class="j-lot"><span>' + sr.length + ' pré-note' + (sr.length > 1 ? 's' : '') + ' sûre' + (sr.length > 1 ? 's' : '') + ' sur ce rendu</span>' +
           '<button class="btn-mini" data-jlotrendu="' + r.tentative_id + '">Valider ' + (sr.length > 1 ? 'les ' + sr.length + ' pré-notes' : 'la pré-note') + '</button></div>' : '') +
         '<details class="j-comd"' + (J.coms.rendu[r.tentative_id] || J.brouillons[bc] ? ' open' : '') + '>' +
