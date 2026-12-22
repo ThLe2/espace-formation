@@ -1798,7 +1798,10 @@ textarea.j-txt{width:100%;margin-top:.3rem;font-size:.86rem;min-height:0;height:
 
   function chargerOuvertes() {
     var vraimentOuvertes = SEANCES.filter(estOuverte);
-    var ouvertes = SEANCES.filter(function (s) { return estOuverte(s) || clotureeAujourdhui(s); });
+    /* 22/12/2026 : une séance d'examen apparaît dès que la date du jour est dans
+       sa période, même avant son heure de début (un stagiaire peut déjà y entrer
+       sur une séance fenêtre) : la surveillance doit être visible. */
+    var ouvertes = SEANCES.filter(function (s) { return estOuverte(s) || clotureeAujourdhui(s) || examenDuJour(s); });
     var bo = document.querySelector('.sous-onglets [data-sous="ouvertes"]');
     if (bo) bo.textContent = 'Séances ouvertes' + (vraimentOuvertes.length ? ' (' + vraimentOuvertes.length + ')' : '');
     if (!ouvertes.length) {
@@ -1836,6 +1839,10 @@ textarea.j-txt{width:100%;margin-top:.3rem;font-size:.86rem;min-height:0;height:
      tant qu'une épreuve à durée imposée est ouverte. */
   var INCIDENTS = [], CODES_EXAMEN = ['iobsp-examen-qcm', 'iobsp-examen-simples'], MINUTEUR_SURV = null;
   function estSeanceExamen(s) { return CODES_EXAMEN.indexOf(s.da_code) >= 0; }
+  function examenDuJour(s) {
+    var j = aujourdhui();
+    return estSeanceExamen(s) && s.date_debut <= j && j <= (s.date_fin || s.date_debut);
+  }
   function surveillerExamens(oui) {
     if (oui && !MINUTEUR_SURV) MINUTEUR_SURV = setInterval(function () {
       var z = $('#ouvertes');
@@ -1932,7 +1939,9 @@ textarea.j-txt{width:100%;margin-top:.3rem;font-size:.86rem;min-height:0;height:
            '<small> / ' + l.length + ' connectés</small></span>' +
            (aAppeler ? ' &nbsp;·&nbsp; <span class="etat alerte">' + aAppeler + ' à appeler</span>' : '') +
            ' &nbsp;·&nbsp; ' + hhmm(s.heure_debut) + ' – ' + hhmm(s.heure_cloture) +
-           (estOuverte(s) ? '' : ' <span class="etat alerte">clôturée</span>') +
+           (estOuverte(s) ? '' : (maintenant() < hhmm(s.heure_debut)
+              ? ' <span class="etat attention">débute à ' + hhmm(s.heure_debut) + '</span>'
+              : ' <span class="etat alerte">clôturée</span>')) +
            (modeFormateur() ? '' : ' <button class="btn-mini" data-prolonger="' + s.id +
              '">Prolonger la séance</button>') + '</p>';
       if (!l.length) { h += '<p class="muted">Aucun stagiaire inscrit à cette séance.</p>'; return; }
