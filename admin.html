@@ -585,9 +585,11 @@ textarea.j-txt{width:100%;margin-top:.3rem;font-size:.86rem;min-height:0;height:
           <button class="btn-mini" data-exed="sim">Copies corrigées — questions simples (PDF)</button>
           <button class="btn-mini" data-exed="tab-pdf">Tableau des résultats (PDF)</button>
           <button class="btn-mini" data-exed="tab-xlsx">Tableau des résultats (Excel)</button>
+          <label style="display:inline-flex;gap:.4rem;align-items:center"><input type="checkbox" id="ex-commentaires" checked> Commentaires du correcteur sur les copies</label>
         </div>
         <p class="sub" style="margin:.3rem 0 0">Notes relues en base au moment de l'édition. Les stagiaires sortis en cours de formation n'y figurent pas.
-          Chaque copie commence sur une page impaire, pour l'impression recto verso.</p>
+          Chaque copie commence sur une page impaire, pour l'impression recto verso.
+          Décochez « Commentaires du correcteur » pour une copie à remettre au stagiaire (vaut aussi pour les copies individuelles et le .zip).</p>
         <div id="ex-dates" hidden style="margin-top:.8rem">
           <h3 style="margin:.2rem 0 .3rem">Dates des séances du groupe</h3>
           <p class="sub">Reportées dans le tableau « Séances » du livret. Les durées sont celles du modèle et ne changent pas.</p>
@@ -4629,7 +4631,7 @@ textarea.j-txt{width:100%;margin-top:.3rem;font-size:.86rem;min-height:0;height:
   function examenCopie(l, quoi) {
     return exPdf().then(function (doc) {
       exDessinerCopie(doc, l, quoi);
-      return { blob: doc.output('blob'), nom: (quoi === 'qcm' ? 'Copie_Epreuve1_QCM_' : 'Copie_Epreuve2_Questions_simples_') + exNomFichier(l) + '.pdf' };
+      return { blob: doc.output('blob'), nom: (quoi === 'qcm' ? 'Copie_Epreuve1_QCM_' : 'Copie_Epreuve2_Questions_simples_') + exNomFichier(l) + (exSansCom() ? '_sans_commentaires' : '') + '.pdf' };
     });
   }
   /* Dessine une copie à partir de la page courante du document (24/12/2026 : sert à la copie seule et à l'édition du groupe). */
@@ -4655,7 +4657,7 @@ textarea.j-txt{width:100%;margin-top:.3rem;font-size:.86rem;min-height:0;height:
         var rep, attendu;
         if (qcm) { rep = lib(don.index) || '(sans réponse)'; attendu = lib(att.index); }
         else { rep = (don.texte || '(sans réponse)'); attendu = String(d.explication || '').replace(/^Réponse attendue : /, ''); }
-        return [String(i + 1), pdfTexte(d.enonce), pdfTexte(rep), pdfTexte(qcm && note >= 1 ? '' : attendu) + (c && c.motif && !/^Pré-diagnostic|^Correction du formateur$/.test(c.motif) ? '\n[Formateur] ' + pdfTexte(c.motif) : ''), nombre(note)];
+        return [String(i + 1), pdfTexte(d.enonce), pdfTexte(rep), pdfTexte(qcm && note >= 1 ? '' : attendu) + (!exSansCom() && c && c.motif && !/^Pré-diagnostic|^Correction du formateur$/.test(c.motif) ? '\n[Formateur] ' + pdfTexte(c.motif) : ''), nombre(note)];
       });
       doc.autoTable({ startY: doc.lastAutoTable.finalY + 5, theme: 'grid', margin: { left: M, right: M, bottom: 16 },
         styles: { font: 'helvetica', fontSize: 7.8, cellPadding: 1.5, textColor: GRIS, lineColor: [232, 220, 229], lineWidth: 0.2, overflow: 'linebreak' },
@@ -4670,6 +4672,7 @@ textarea.j-txt{width:100%;margin-top:.3rem;font-size:.86rem;min-height:0;height:
   }
   /* ----- Éditions du groupe (24/12/2026) : copies corrigées en un seul PDF et tableau des résultats, hors stagiaires sortis. ----- */
   function exNomAffiche(l) { return ((l.civilite || '') + ' ' + String(l.prenom).replace(/_/g, ' ') + ' ' + l.nom.toUpperCase()).trim(); }
+  function exSansCom() { return !$('#ex-commentaires').checked; }
   function exPresents() { return EXAMEN.lignes.filter(function (l) { return !l.sorti; }); }
   function exLibelleGroupe() { var o = $('#ex-groupe').selectedOptions[0]; return o ? o.textContent : ''; }
   function exFichierGroupe() { return $('#ex-groupe').value.replace(/[^A-Za-z0-9_-]+/g, '_'); }
@@ -4694,7 +4697,7 @@ textarea.j-txt{width:100%;margin-top:.3rem;font-size:.86rem;min-height:0;height:
         exDessinerCopie(doc, l, quoi);
         doc.setPage(doc.getNumberOfPages());
       });
-      return { blob: doc.output('blob'), nom: (quoi === 'qcm' ? 'Copies_corrigees_QCM_' : 'Copies_corrigees_Questions_simples_') + exFichierGroupe() + '.pdf' };
+      return { blob: doc.output('blob'), nom: (quoi === 'qcm' ? 'Copies_corrigees_QCM_' : 'Copies_corrigees_Questions_simples_') + exFichierGroupe() + (exSansCom() ? '_sans_commentaires' : '') + '.pdf' };
     });
   }
   function exBilan(L) {
