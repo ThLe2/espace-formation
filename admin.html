@@ -1039,7 +1039,7 @@ textarea.j-txt{width:100%;margin-top:.3rem;font-size:.86rem;min-height:0;height:
     });
     $('#btn-sortir').addEventListener('click', function () {
       sessionStorage.removeItem(CLES.jeton);
-      if (PARTAGE) PARTAGE.auth.signOut().then(function () { location.replace('index.html'); });
+      if (PARTAGE) PARTAGE.auth.signOut({ scope: 'local' }).then(function () { location.replace('index.html'); });
       else location.reload();
     });
     Array.prototype.forEach.call(document.querySelectorAll('nav button'), function (b) {

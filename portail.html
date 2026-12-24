@@ -1269,8 +1269,49 @@ textarea:focus{border-color:var(--prune); outline:none; box-shadow:0 0 0 3px var
      En aperçu, rien n'est ouvert : retour au choix des espaces. */
   function seDeconnecter() {
     if (APERCU) { location.href = 'index.html'; return; }
-    db.auth.signOut().then(function () { location.replace('index.html'); });
+    sortieVoulue = true;
+    /* Portée locale (24/12/2026) : se déconnecter ici ne coupe plus la session
+       ouverte par la même personne sur un autre poste ou navigateur. */
+    db.auth.signOut({ scope: 'local' }).then(function () { location.replace('index.html'); });
   }
+
+  /* Connexion perdue en cours de séance (24/12/2026) : on le dit tout de suite,
+     au lieu de laisser rédiger une copie que le serveur refusera. */
+  var sortieVoulue = false, perteAnnoncee = false;
+  function sessionPerdue() {
+    if (APERCU || sortieVoulue || perteAnnoncee) return;
+    perteAnnoncee = true;
+    garderBrouillon();
+    var d = document.createElement('dialog');
+    var aller = function () { location.replace('index.html?retour=portail.html'); };
+    if (!d.showModal) {
+      window.alert('Votre connexion a été interrompue. Reconnectez-vous sur ce même navigateur pour retrouver votre brouillon.');
+      aller(); return;
+    }
+    d.className = 'confirmation';
+    d.setAttribute('aria-labelledby', 'perte-titre');
+    d.setAttribute('aria-describedby', 'perte-texte');
+    d.innerHTML = '<h2 id="perte-titre">Votre connexion a été interrompue</h2>' +
+      '<p id="perte-texte">Reconnectez-vous pour continuer. Restez sur ce même ordinateur et ce même navigateur : ' +
+      'si vous aviez commencé une copie, votre brouillon y est gardé. Il n\'est pas encore envoyé.</p>' +
+      '<div class="actions"><button type="button" class="btn" autofocus>Me reconnecter</button></div>';
+    document.body.appendChild(d);
+    d.addEventListener('cancel', function (ev) { ev.preventDefault(); });
+    d.querySelector('button').addEventListener('click', aller);
+    d.showModal();
+  }
+  /* Message d'un envoi refusé : un refus de droits signifie que la connexion est perdue. */
+  function messageEnvoi(err) {
+    var m = (err && err.message) || '';
+    if ((err && err.code === '42501') || /permission denied|JWT/i.test(m)) {
+      sessionPerdue();
+      return 'Votre connexion a été interrompue : rien n\'a été enregistré. Reconnectez-vous, puis recommencez.';
+    }
+    return m;
+  }
+  if (!APERCU) db.auth.onAuthStateChange(function (ev) {
+    if (ev === 'SIGNED_OUT' && etat.stagiaire) sessionPerdue();
+  });
 
   /* ------------------------------------------------------------------ *
    * Chargement
@@ -2337,7 +2378,7 @@ textarea:focus{border-color:var(--prune); outline:none; box-shadow:0 0 0 3px var
       lms().rpc('enregistrer_visionnage', {
         p_session_id: etat.seance.id, p_etape_ref: e.ref, p_segments: liste
       }).then(function (r) {
-        if (r.error) { dernierEnvoi = ''; dire(r.error.message); return; }
+        if (r.error) { dernierEnvoi = ''; dire(messageEnvoi(r.error)); return; }
         var res = premiereLigne(r.data);
         if (res.statut === 'refuse') { dire(res.message || 'Visionnage refuse.'); return; }
         couvert = duree * (Number(res.couverture_pct) || 0) / 100;
@@ -2507,7 +2548,7 @@ textarea:focus{border-color:var(--prune); outline:none; box-shadow:0 0 0 3px var
         p_session_id: etat.seance.id, p_etape_ref: e.ref, p_reponses: reponses
       }).then(function (rr) {
         if (rr.error) {
-          alerte(p, rr.error.message);
+          alerte(p, messageEnvoi(rr.error));
           b.disabled = false; b.textContent = 'Envoyer mes réponses';
           return;
         }
@@ -2748,7 +2789,7 @@ textarea:focus{border-color:var(--prune); outline:none; box-shadow:0 0 0 3px var
             if (fm) h += saisieFormules(q, fm);
           } else if (q.type === 'numerique') {
             h += '<input type="text" inputmode="decimal" name="' + echappe(q.ref) +
-                 '" placeholder="Montant, sans le symbole €" style="max-width:16rem">';
+                 '" placeholder="Un nombre, en chiffres" style="max-width:16rem">';
           } else {
             var type = q.type === 'multiple' ? 'checkbox' : 'radio';
             (q.propositions || []).forEach(function (o, j) {
@@ -2799,7 +2840,7 @@ textarea:focus{border-color:var(--prune); outline:none; box-shadow:0 0 0 3px var
               reponses[q.ref] = { texte: el ? el.value : '' };
             } else if (q.type === 'numerique') {
               el = document.querySelector('input[name="' + q.ref + '"]');
-              var brut = (el ? el.value : '').replace(',', '.').replace(/\s/g, '');
+              var brut = (el ? el.value : '').replace(',', '.').replace(/\s/g, '').replace(/(€|euros?|e)$/i, '');
               reponses[q.ref] = { valeur: brut };
             } else {
               var choix = Array.prototype.map.call(
@@ -2829,6 +2870,17 @@ textarea:focus{border-color:var(--prune); outline:none; box-shadow:0 0 0 3px var
             if (q.type === 'multiple')  return !(r.index && r.index.length);
             return r.index === undefined || r.index === null;
           });
+          /* Réponse chiffrée illisible (« 29Mars ») : on dit laquelle, le serveur
+             renverrait un message technique. */
+          var illisible = qs.filter(function (q) {
+            return q.type === 'numerique' && String((reponses[q.ref] || {}).valeur || '').trim() &&
+                   !/^[+-]?(\d+\.?\d*|\.\d+)$/.test(reponses[q.ref].valeur);
+          })[0];
+          if (illisible && !manquantes.length) {
+            alerte(p, 'Question ' + (qs.indexOf(illisible) + 1) + ' : écrivez un nombre seul, en chiffres, sans mot ni symbole.');
+            b.disabled = false; b.textContent = 'Envoyer mes réponses';
+            return;
+          }
           if (manquantes.length) {
             var rangs = manquantes.map(function (q) { return qs.indexOf(q) + 1; });
             alerte(p, manquantes.length === 1
@@ -2882,7 +2934,7 @@ textarea:focus{border-color:var(--prune); outline:none; box-shadow:0 0 0 3px var
           }).then(function (rr) {
             if (!rr.error) suivi.arreter();
             if (rr.error) {
-              alerte(p, rr.error.message);
+              alerte(p, messageEnvoi(rr.error));
               b.disabled = false; b.textContent = 'Envoyer mes réponses';
               return;
             }
@@ -3714,7 +3766,7 @@ textarea:focus{border-color:var(--prune); outline:none; box-shadow:0 0 0 3px var
         p_reponses: { _suivi: suivi.exporter() }, p_texte_libre: txt
       }).then(function (r) {
         if (!r.error) suivi.arreter();
-        if (r.error) { alerte(p, r.error.message); b.disabled = false; b.textContent = 'Envoyer mon travail'; return; }
+        if (r.error) { alerte(p, messageEnvoi(r.error)); b.disabled = false; b.textContent = 'Envoyer mon travail'; return; }
         effacerBrouillon(e);
         rafraichirSeance(false).then(function () { enchainer(e); });
       });

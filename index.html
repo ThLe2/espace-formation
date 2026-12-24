@@ -241,7 +241,7 @@ footer{text-align:center;color:var(--gris-moyen);font-size:.72rem;padding:1rem 1
   });
 
   $('#btn-sortir').addEventListener('click', function () {
-    db.auth.signOut().then(function () { location.replace('index.html'); });
+    db.auth.signOut({ scope: 'local' }).then(function () { location.replace('index.html'); });
   });
 
   /* Session déjà ouverte : sur un poste partagé, ce n'est peut-être pas
@@ -254,11 +254,11 @@ footer{text-align:center;color:var(--gris-moyen);font-size:.72rem;padding:1rem 1
     $('#btn-continuer').onclick = function () {
       this.disabled = true;
       aiguiller(s, true).catch(function () {
-        return db.auth.signOut().then(function () { montrer('#vue-connexion'); });
+        return db.auth.signOut({ scope: 'local' }).then(function () { montrer('#vue-connexion'); });
       });
     };
     $('#btn-changer').onclick = function () {
-      db.auth.signOut().then(function () {
+      db.auth.signOut({ scope: 'local' }).then(function () {
         $('#email').value = ''; $('#mdp').value = '';
         montrer('#vue-connexion'); $('#email').focus();
       });

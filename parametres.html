@@ -950,7 +950,7 @@ if(error){err.textContent='Identifiants incorrects ou problème de connexion.';e
 initApp(data.user);
 });
 async function seDeconnecter(){
-showLoader('Déconnexion…'); await db.auth.signOut(); hideLoader(); location.replace('index.html'); return;
+showLoader('Déconnexion…'); await db.auth.signOut({ scope: 'local' }); hideLoader(); location.replace('index.html'); return;
 document.getElementById('app').classList.remove('show');
 document.getElementById('loginScreen').style.display='flex';
 document.getElementById('loginPassword').value='';
