@@ -579,6 +579,15 @@ textarea.j-txt{width:100%;margin-top:.3rem;font-size:.86rem;min-height:0;height:
           <button class="btn-mini" id="ex-dates-ouvrir">Dates des séances</button>
           <button class="btn btn-secondaire" id="ex-tout" disabled>Tout le groupe (.zip)</button>
         </div>
+        <div class="actions" id="ex-editions">
+          <strong>Éditer pour le groupe :</strong>
+          <button class="btn-mini" data-exed="qcm">Copies corrigées — QCM (PDF)</button>
+          <button class="btn-mini" data-exed="sim">Copies corrigées — questions simples (PDF)</button>
+          <button class="btn-mini" data-exed="tab-pdf">Tableau des résultats (PDF)</button>
+          <button class="btn-mini" data-exed="tab-xlsx">Tableau des résultats (Excel)</button>
+        </div>
+        <p class="sub" style="margin:.3rem 0 0">Notes relues en base au moment de l'édition. Les stagiaires sortis en cours de formation n'y figurent pas.
+          Chaque copie commence sur une page impaire, pour l'impression recto verso.</p>
         <div id="ex-dates" hidden style="margin-top:.8rem">
           <h3 style="margin:.2rem 0 .3rem">Dates des séances du groupe</h3>
           <p class="sub">Reportées dans le tableau « Séances » du livret. Les durées sont celles du modèle et ne changent pas.</p>
@@ -4450,6 +4459,9 @@ textarea.j-txt{width:100%;margin-top:.3rem;font-size:.86rem;min-height:0;height:
     $('#ex-dates-enregistrer').addEventListener('click', enregistrerDatesExamen);
     $('#ex-groupe').addEventListener('change', function () { EXAMEN.dates = {}; if (!$('#ex-dates').hidden) chargerDatesExamen(); });
     $('#ex-tout').addEventListener('click', function () { examenZip(this); });
+    $('#ex-editions').addEventListener('click', function (ev) {
+      var b = ev.target.closest('[data-exed]'); if (b) examenEditer(b);
+    });
     $('#ex-liste').addEventListener('click', function (ev) {
       var b = ev.target.closest('[data-ex]'); if (!b) return;
       var l = EXAMEN.lignes[+b.dataset.i];
@@ -4541,9 +4553,10 @@ textarea.j-txt{width:100%;margin-top:.3rem;font-size:.86rem;min-height:0;height:
       .catch(function (e) { alerte('#ex-corr-msg', e.message); });
   }
   function chargerExamen() {
-    var g = $('#ex-groupe').value; if (!g) return;
+    var g = $('#ex-groupe').value; if (!g) return Promise.resolve(false);
+    EXAMEN.lignes = [];
     $('#ex-liste').innerHTML = '<p class="muted">Chargement…</p>'; $('#ex-msg').innerHTML = '';
-    lire('eval', 'v_notes_etape?select=stagiaire_id,civilite,nom,prenom,identifiant,da_code,tentative_id,soumise_le,sorti' +
+    return lire('eval', 'v_notes_etape?select=stagiaire_id,civilite,nom,prenom,identifiant,da_code,tentative_id,soumise_le,sorti' +
          '&code_analytique=eq.' + encodeURIComponent(g) + '&da_code=in.(' + EX_CODES.join(',') + ')')
       .then(function (rows) {
         var par = {}, ids = [];
@@ -4568,8 +4581,9 @@ textarea.j-txt{width:100%;margin-top:.3rem;font-size:.86rem;min-height:0;height:
         EXAMEN.lignes.forEach(exCalculer);
         $('#ex-corr').hidden = true;
         dessinerExamen();
+        return true;
       })
-      .catch(function (e) { $('#ex-liste').innerHTML = '<div class="message err">' + echappe(e.message) + '</div>'; });
+      .catch(function (e) { $('#ex-liste').innerHTML = '<div class="message err">' + echappe(e.message) + '</div>'; return false; });
   }
   /* Examen surveillé (21/12/2026) : chaque sortie est signalée, sans seuil. */
   function exSurveillance(cp) {
@@ -4608,10 +4622,19 @@ textarea.j-txt{width:100%;margin-top:.3rem;font-size:.86rem;min-height:0;height:
     var nm = exDatesManquantes();
     if (nm) alerte('#ex-msg', nm + ' date(s) de séance non saisie(s) pour ce groupe : elles resteront vides dans le livret (bouton « Dates des séances »).', 'ok');
   }
+  function exPdf() {
+    return chargerScript('vendor/jspdf.umd.min.js').then(function () { return chargerScript('vendor/jspdf.plugin.autotable.min.js'); })
+      .then(function () { return new window.jspdf.jsPDF({ unit: 'mm', format: 'a4' }); });
+  }
   function examenCopie(l, quoi) {
-    return chargerScript('vendor/jspdf.umd.min.js').then(function () { return chargerScript('vendor/jspdf.plugin.autotable.min.js'); }).then(function () {
-      var qcm = quoi === 'qcm', cp = qcm ? l.cq : l.cs;
-      var jsPDF = window.jspdf.jsPDF, doc = new jsPDF({ unit: 'mm', format: 'a4' });
+    return exPdf().then(function (doc) {
+      exDessinerCopie(doc, l, quoi);
+      return { blob: doc.output('blob'), nom: (quoi === 'qcm' ? 'Copie_Epreuve1_QCM_' : 'Copie_Epreuve2_Questions_simples_') + exNomFichier(l) + '.pdf' };
+    });
+  }
+  /* Dessine une copie à partir de la page courante du document (24/12/2026 : sert à la copie seule et à l'édition du groupe). */
+  function exDessinerCopie(doc, l, quoi) {
+      var debut = doc.getNumberOfPages(), qcm = quoi === 'qcm', cp = qcm ? l.cq : l.cs;
       var PRUNE = [94, 19, 73], GRIS = [60, 60, 60], L = 210, H = 297, M = 14;
       var titre = qcm ? 'Épreuve 1 — QCM (55 questions · 45 minutes)' : 'Épreuve 2 — Questions simples (45 questions · 1 h 30)';
       doc.setFillColor.apply(doc, PRUNE); doc.rect(0, 0, L, 24, 'F');
@@ -4621,7 +4644,7 @@ textarea.j-txt{width:100%;margin-top:.3rem;font-size:.86rem;min-height:0;height:
       var bonnes = qcm ? l.bq : l.bs, n = qcm ? l.nq : l.ns;
       doc.autoTable({ startY: 30, theme: 'grid', margin: { left: M, right: M }, styles: { font: 'helvetica', fontSize: 9, cellPadding: 1.8, textColor: GRIS, lineColor: [232, 220, 229], lineWidth: 0.2 },
         columnStyles: { 0: { fontStyle: 'bold', fillColor: [244, 230, 238], textColor: PRUNE, cellWidth: 40 } },
-        body: [['Stagiaire', pdfTexte((l.civilite || '') + ' ' + l.prenom + ' ' + l.nom.toUpperCase())], ['Identifiant', pdfTexte(l.identifiant || '')],
+        body: [['Stagiaire', pdfTexte(exNomAffiche(l))], ['Identifiant', pdfTexte(l.identifiant || '')],
                ['Groupe', pdfTexte($('#ex-groupe').selectedOptions[0] ? $('#ex-groupe').selectedOptions[0].textContent : '')],
                ['Remise', dateFr(cp.soumise_le, true) + (cp.hors_delai ? ' — après la fin du temps imparti' : '')],
                ['Surveillance', pdfTexte(exSurveillance(cp) || 'non enregistrée')], ['Bonnes réponses', nombre(bonnes) + ' / ' + n + ' (' + nombre(100 * bonnes / n) + ' %)']] });
@@ -4640,11 +4663,102 @@ textarea.j-txt{width:100%;margin-top:.3rem;font-size:.86rem;min-height:0;height:
         columnStyles: { 0: { cellWidth: 8 }, 1: { cellWidth: 52 }, 2: { cellWidth: 52 }, 3: { cellWidth: 60 }, 4: { cellWidth: 10, halign: 'center' } },
         head: [['N°', 'Question', 'Réponse du stagiaire', qcm ? 'Bonne réponse (si erreur)' : 'Réponse attendue', 'Pt']], body: lignes,
         didParseCell: function (x) { if (x.section === 'body' && x.column.index === 4) { x.cell.styles.textColor = Number(String(x.cell.raw).replace(',', '.')) >= 1 ? [46, 107, 58] : [163, 45, 45]; x.cell.styles.fontStyle = 'bold'; } } });
-      var np = doc.getNumberOfPages();
-      for (var i = 1; i <= np; i++) { doc.setPage(i); doc.setFontSize(7.5); doc.setTextColor(138, 122, 133);
-        doc.text('TMK Performances - N° Siret : 49841924100027 - Code NAF : 8559A', L / 2, H - 7, { align: 'center' }); doc.text(i + ' / ' + np, L - M, H - 7, { align: 'right' }); }
-      return { blob: doc.output('blob'), nom: (qcm ? 'Copie_Epreuve1_QCM_' : 'Copie_Epreuve2_Questions_simples_') + exNomFichier(l) + '.pdf' };
+      var fin = doc.getNumberOfPages(), np = fin - debut + 1, nomPied = pdfTexte(exNomAffiche(l));
+      for (var i = debut; i <= fin; i++) { doc.setPage(i); doc.setFont('helvetica', 'normal'); doc.setFontSize(7.5); doc.setTextColor(138, 122, 133);
+        doc.text(nomPied, M, H - 11);
+        doc.text('TMK Performances - N° Siret : 49841924100027 - Code NAF : 8559A', L / 2, H - 7, { align: 'center' }); doc.text((i - debut + 1) + ' / ' + np, L - M, H - 7, { align: 'right' }); }
+  }
+  /* ----- Éditions du groupe (24/12/2026) : copies corrigées en un seul PDF et tableau des résultats, hors stagiaires sortis. ----- */
+  function exNomAffiche(l) { return ((l.civilite || '') + ' ' + String(l.prenom).replace(/_/g, ' ') + ' ' + l.nom.toUpperCase()).trim(); }
+  function exPresents() { return EXAMEN.lignes.filter(function (l) { return !l.sorti; }); }
+  function exLibelleGroupe() { var o = $('#ex-groupe').selectedOptions[0]; return o ? o.textContent : ''; }
+  function exFichierGroupe() { return $('#ex-groupe').value.replace(/[^A-Za-z0-9_-]+/g, '_'); }
+  function examenEditer(b) {
+    if (!$('#ex-groupe').value) return;
+    var quoi = b.dataset.exed, lib = b.textContent, tous = document.querySelectorAll('#ex-editions button');
+    var actifs = function (oui) { Array.prototype.forEach.call(tous, function (x) { x.disabled = !oui; }); };
+    actifs(false); b.textContent = 'Préparation…';
+    chargerExamen().then(function (ok) {
+      if (!ok) return null;
+      if (!exPresents().length) throw new Error('Aucun stagiaire présent pour ce groupe.');
+      return quoi === 'tab-pdf' ? exTableauPdf() : quoi === 'tab-xlsx' ? exTableauXlsx() : exCopiesGroupe(quoi);
+    }).then(function (f) { if (f) telecharger(f.blob, f.nom); })
+      .catch(erreurExamen).then(function () { actifs(true); b.textContent = lib; });
+  }
+  function exCopiesGroupe(quoi) {
+    var L = exPresents().filter(function (l) { return quoi === 'qcm' ? l.cq : l.cs; });
+    if (!L.length) return Promise.reject(new Error('Aucune copie remise pour cette épreuve.'));
+    return exPdf().then(function (doc) {
+      L.forEach(function (l, k) {
+        if (k) { if (doc.getNumberOfPages() % 2) doc.addPage(); doc.addPage(); }
+        exDessinerCopie(doc, l, quoi);
+        doc.setPage(doc.getNumberOfPages());
+      });
+      return { blob: doc.output('blob'), nom: (quoi === 'qcm' ? 'Copies_corrigees_QCM_' : 'Copies_corrigees_Questions_simples_') + exFichierGroupe() + '.pdf' };
     });
+  }
+  function exBilan(L) {
+    var c = L.filter(function (l) { return l.res; }), a = c.filter(function (l) { return l.res === 'Acquis'; });
+    return a.length + ' acquis sur ' + c.length + (c.length < L.length ? ' · ' + (L.length - c.length) + ' stagiaire(s) avec une épreuve manquante' : '');
+  }
+  function exTableauPdf() {
+    return exPdf().then(function (doc) {
+      var L = exPresents(), PRUNE = [94, 19, 73], GRIS = [60, 60, 60], M = 14, v = function (x) { return x == null ? '—' : nombre(x); };
+      doc.setFillColor.apply(doc, PRUNE); doc.rect(0, 0, 210, 24, 'F');
+      doc.setTextColor(255, 255, 255); doc.setFont('helvetica', 'bold'); doc.setFontSize(9); doc.text('TMK Performances — Examen final IOBSP niveau II', M, 8);
+      doc.setFontSize(14); doc.text('Tableau des résultats', M, 17);
+      doc.setTextColor.apply(doc, GRIS); doc.setFont('helvetica', 'normal'); doc.setFontSize(9.5);
+      doc.text(pdfTexte('Groupe : ' + exLibelleGroupe()), M, 32);
+      doc.text(pdfTexte('Examen du ' + exDateFr($('#ex-date').value) + ' · ' + exBilan(L)), M, 37.5);
+      doc.autoTable({ startY: 43, theme: 'grid', margin: { left: M, right: M, bottom: 16 }, rowPageBreak: 'avoid',
+        styles: { font: 'helvetica', fontSize: 9.5, cellPadding: 2.4, textColor: GRIS, lineColor: [232, 220, 229], lineWidth: 0.2, halign: 'center' },
+        headStyles: { fillColor: PRUNE, textColor: 255, fontStyle: 'bold' }, alternateRowStyles: { fillColor: [250, 246, 248] },
+        columnStyles: { 0: { halign: 'left', cellWidth: 62 } },
+        head: [['Stagiaire', 'QCM /55', 'Questions simples /45', 'Total /100', 'Taux', 'Résultat']],
+        body: L.map(function (l) { return [pdfTexte(exNomAffiche(l)), v(l.cq && l.bq), v(l.cs && l.bs), v(l.total), l.taux == null ? '—' : nombre(l.taux) + ' %', l.res || 'Épreuve manquante']; }),
+        didParseCell: function (x) {
+          if (x.section === 'head' && x.column.index === 0) x.cell.styles.halign = 'left';
+          if (x.section === 'body' && x.column.index === 5) { x.cell.styles.fontStyle = 'bold'; x.cell.styles.textColor = x.cell.raw === 'Acquis' ? [46, 107, 58] : [163, 45, 45]; } } });
+      doc.setFontSize(8); doc.setTextColor(138, 122, 133);
+      doc.text('« Acquis » : plus de 70 % de bonnes réponses sur l\'ensemble des deux épreuves. Notes après correction du formateur, éditées le ' + dateFr(new Date().toISOString(), true) + '.', M, doc.lastAutoTable.finalY + 6);
+      var np = doc.getNumberOfPages();
+      for (var i = 1; i <= np; i++) { doc.setPage(i); doc.setFont('helvetica', 'normal'); doc.setFontSize(7.5); doc.setTextColor(138, 122, 133);
+        doc.text('TMK Performances - N° Siret : 49841924100027 - Code NAF : 8559A', 105, 290, { align: 'center' }); doc.text(i + ' / ' + np, 196, 290, { align: 'right' }); }
+      return { blob: doc.output('blob'), nom: 'Resultats_examen_IOBSP_' + exFichierGroupe() + '.pdf' };
+    });
+  }
+  /* Classeur Excel minimal, sans bibliothèque supplémentaire (JSZip est déjà dans vendor/). */
+  function exTableauXlsx() {
+    return chargerScript('vendor/jszip.min.js').then(function () {
+      var L = exPresents(), x = function (t) { return String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); };
+      var T = function (ref, t, s) { return '<c r="' + ref + '" t="inlineStr" s="' + (s || 0) + '"><is><t xml:space="preserve">' + x(t) + '</t></is></c>'; };
+      var N = function (ref, n, s) { return n == null ? T(ref, '—', s) : '<c r="' + ref + '" s="' + s + '"><v>' + n + '</v></c>'; };
+      var d = 5, rows = '<row r="1">' + T('A1', 'Examen final IOBSP niveau II — Tableau des résultats', 1) + '</row>' +
+        '<row r="2">' + T('A2', 'Groupe : ' + exLibelleGroupe()) + '</row>' +
+        '<row r="3">' + T('A3', 'Examen du ' + exDateFr($('#ex-date').value) + ' · ' + exBilan(L)) + '</row>' +
+        '<row r="' + d + '">' + ['Stagiaire', 'QCM /55', 'Questions simples /45', 'Total /100', 'Taux', 'Résultat'].map(function (h, k) { return T('ABCDEF'[k] + d, h, 2); }).join('') + '</row>';
+      L.forEach(function (l, k) {
+        var r = d + 1 + k;
+        rows += '<row r="' + r + '">' + T('A' + r, exNomAffiche(l), 3) + N('B' + r, l.cq ? l.bq : null, 4) + N('C' + r, l.cs ? l.bs : null, 4) +
+          N('D' + r, l.total, 4) + N('E' + r, l.taux == null ? null : l.taux / 100, 5) + T('F' + r, l.res || 'Épreuve manquante', 4) + '</row>';
+      });
+      var E = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>', S = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main',
+          R = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships', P = 'http://schemas.openxmlformats.org/package/2006/', ap = 'application/vnd.openxmlformats-officedocument.spreadsheetml.';
+      var bord = '<border><left/><right/><top/><bottom/><diagonal/></border><border>' + ['left', 'right', 'top', 'bottom'].map(function (c) { return '<' + c + ' style="thin"><color rgb="FFE8DCE5"/></' + c + '>'; }).join('') + '<diagonal/></border>';
+      var ctr = '<alignment horizontal="center" vertical="center" wrapText="1"/>';
+      var z = new JSZip();
+      z.file('[Content_Types].xml', E + '<Types xmlns="' + P + 'content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="' + ap + 'sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="' + ap + 'worksheet+xml"/><Override PartName="/xl/styles.xml" ContentType="' + ap + 'styles+xml"/></Types>');
+      z.file('_rels/.rels', E + '<Relationships xmlns="' + P + 'relationships"><Relationship Id="rId1" Type="' + R + '/officeDocument" Target="xl/workbook.xml"/></Relationships>');
+      z.file('xl/workbook.xml', E + '<workbook xmlns="' + S + '" xmlns:r="' + R + '"><sheets><sheet name="Résultats" sheetId="1" r:id="rId1"/></sheets></workbook>');
+      z.file('xl/_rels/workbook.xml.rels', E + '<Relationships xmlns="' + P + 'relationships"><Relationship Id="rId1" Type="' + R + '/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="' + R + '/styles" Target="styles.xml"/></Relationships>');
+      z.file('xl/styles.xml', E + '<styleSheet xmlns="' + S + '"><fonts count="3"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="14"/><color rgb="FF5E1349"/><name val="Calibri"/></font><font><b/><sz val="11"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font></fonts>' +
+        '<fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF5E1349"/></patternFill></fill></fills><borders count="2">' + bord + '</borders>' +
+        '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="6"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/>' +
+        '<xf numFmtId="0" fontId="2" fillId="2" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1">' + ctr + '</xf><xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1"/>' +
+        '<xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1" applyAlignment="1">' + ctr + '</xf><xf numFmtId="9" fontId="0" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyBorder="1" applyAlignment="1">' + ctr + '</xf></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>');
+      z.file('xl/worksheets/sheet1.xml', E + '<worksheet xmlns="' + S + '"><sheetPr><pageSetUpPr fitToPage="1"/></sheetPr><cols><col min="1" max="1" width="34" customWidth="1"/><col min="2" max="2" width="11" customWidth="1"/><col min="3" max="3" width="22" customWidth="1"/><col min="4" max="5" width="11" customWidth="1"/><col min="6" max="6" width="19" customWidth="1"/></cols><sheetData>' + rows + '</sheetData><pageMargins left="0.5" right="0.5" top="0.6" bottom="0.6" header="0.3" footer="0.3"/><pageSetup paperSize="9" fitToWidth="1" fitToHeight="0"/><headerFooter><oddFooter>&amp;C&amp;8TMK Performances - N° Siret : 49841924100027 - Code NAF : 8559A</oddFooter></headerFooter></worksheet>');
+      return z.generateAsync({ type: 'blob', mimeType: ap + 'sheet' });
+    }).then(function (blob) { return { blob: blob, nom: 'Resultats_examen_IOBSP_' + exFichierGroupe() + '.xlsx' }; });
   }
   var EX_MOIS = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
   function exPct(x) { var v = Math.round(x * 100) / 100; return String(v).replace('.', ',') + ' %'; }
@@ -4696,7 +4810,7 @@ textarea.j-txt{width:100%;margin-top:.3rem;font-size:.86rem;min-height:0;height:
     }).then(function (blob) { return { blob: blob, nom: 'Livret_IOBSP_niveau_II_' + exNomFichier(l) + '.docx' }; });
   }
   function examenZip(b) {
-    var L = EXAMEN.lignes.filter(function (l) { return l.cq || l.cs; });
+    var L = exPresents().filter(function (l) { return l.cq || l.cs; });
     if (!L.length) return;
     var avecLivret = !!$('#ex-modele').files[0];
     b.disabled = true; var lib = b.textContent; b.textContent = 'Préparation…';
@@ -4719,7 +4833,7 @@ textarea.j-txt{width:100%;margin-top:.3rem;font-size:.86rem;min-height:0;height:
     var s = String(t == null ? '' : t)
       .replace(/[    ]/g, ' ')
       .replace(/[→⇒➜]/g, '->').replace(/[←]/g, '<-').replace(/[✓✔]/g, 'v').replace(/[✗✘]/g, 'x')
-      .replace(/[≥]/g, '>=').replace(/[≤]/g, '<=').replace(/[≠]/g, '!=').replace(/[·]/g, '·');
+      .replace(/[−‑]/g, '-').replace(/[≥]/g, '>=').replace(/[≤]/g, '<=').replace(/[≠]/g, '!=').replace(/[·]/g, '·');
     s = Array.prototype.filter.call(s, function (ch) {
       var c = ch.charCodeAt(0);
       return c === 10 || (c >= 32 && c < 127) || (c >= 160 && c < 256) || CP1252.indexOf(ch) >= 0;
