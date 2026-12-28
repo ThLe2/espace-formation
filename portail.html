@@ -2233,7 +2233,80 @@ textarea:focus{border-color:var(--prune); outline:none; box-shadow:0 0 0 3px var
     return '<p><a href="' + echappe(url) + '" target="_blank" rel="noopener" id="ouvrir">Ouvrir le document</a></p>';
   }
 
+  /* --- Jeux (28/12/2026) : étapes marquées regle.jeu ---
+     La page du jeu envoie son résultat par postMessage à la fin d'une partie ;
+     le portail l'enregistre (lms.enregistrer_partie). L'étape se valide dès
+     qu'une partie est terminée, quel que soit le score, ou 10 minutes après
+     l'ouverture (secours si un jeu ne fonctionne pas) : la base applique la
+     même règle. Ces scores ne comptent jamais dans les notes. */
+  var jeuActif = null;
+  window.addEventListener('message', function (ev) {
+    var d = ev.data, j = jeuActif;
+    if (!d || d.type !== 'tmk-jeu' || !j || !etat.courante || etat.courante.id !== j.e.id || !document.contains(j.zone)) return;
+    var origine; try { origine = new URL(j.e.media_url, location.href).origin; } catch (x) { return; }
+    if (ev.origin !== origine) return;
+    var dujeu = Array.prototype.some.call(document.querySelectorAll('.doc-cadre iframe, .plein-ecran iframe'), function (f) {
+      return f.contentWindow === ev.source;
+    });
+    var score = Number(d.score), total = Number(d.total);
+    if (!dujeu || !(total > 0) || !(score >= 0) || score > total) return;
+    j.enregistrer({ p_session_id: j.seance, p_etape_ref: j.e.ref, p_score: score, p_total: total,
+                    p_duree_s: Math.max(0, Math.round(Number(d.duree_s) || 0)),
+                    p_detail: d.detail && typeof d.detail === 'object' ? d.detail : {} });
+  });
+  function nombreJeu(n) { return String(Math.round(Number(n) * 100) / 100).replace('.', ','); }
+
+  function panneauJeu(p, tete, e) {
+    var fait = estValidee(e.id);
+    p.innerHTML = tete + blocDocument(e.media_url, e.titre) +
+      '<p class="muted" id="jeu-consigne" role="status">' + (fait ? '' : 'Terminez une partie pour valider cette étape, quel que soit votre score.') + '</p>' +
+      '<p id="jeu-scores" hidden></p>' +
+      '<div class="actions">' + (fait ? '<span class="muted">✓ Étape validée</span> ' + boutonSuivant()
+        : '<button class="btn" id="valider" disabled>J\'ai terminé cette étape</button>' + (e.bloquante === false ? ' ' + boutonSuivant() : '')) + '</div>';
+    brancherSuivant();
+    var consigne = p.querySelector('#jeu-consigne'), scores = p.querySelector('#jeu-scores'), b = p.querySelector('#valider');
+    function permettre(texte) { if (!b) return; b.disabled = false; consigne.textContent = texte; }
+    function montrer(r) {
+      if (!r || !r.parties) return;
+      scores.hidden = false;
+      scores.innerHTML = 'Dernière partie : <strong>' + nombreJeu(r.dernier) + ' / ' + nombreJeu(r.total) + '</strong> · meilleur score : <strong>' +
+        nombreJeu(r.meilleur) + ' / ' + nombreJeu(r.total) + '</strong> · ' + r.parties + ' partie' + (r.parties > 1 ? 's' : '') +
+        '. <span class="muted">Ces scores servent à vous entraîner : ils ne comptent pas dans votre note.</span>';
+      permettre('Partie enregistrée. Vous pouvez valider cette étape, ou rejouer.');
+    }
+    var j = { e: e, seance: etat.seance.id, zone: consigne, enregistrer: function (corps) {
+      consigne.textContent = 'Enregistrement de votre partie…';
+      function rate() {
+        consigne.innerHTML = 'Votre partie n\'a pas pu être enregistrée. <button type="button" class="btn btn-clair" id="jeu-reessayer">Réessayer</button>';
+        consigne.querySelector('#jeu-reessayer').addEventListener('click', function () { j.enregistrer(corps); });
+      }
+      lms().rpc('enregistrer_partie', corps).then(function (r) {
+        if (r.error) { rate(); return; }
+        consigne.textContent = fait ? 'Partie enregistrée.' : '';
+        montrer(r.data);
+      }, rate);
+    } };
+    jeuActif = j;
+    if (etat.libre) permettre('Mode vérification : vous pouvez valider cette étape sans jouer.');
+    lms().rpc('ouvrir_jeu', { p_session_id: etat.seance.id, p_etape_ref: e.ref }).then(function (r) {
+      if (!document.contains(consigne) || r.error) return;
+      montrer(r.data);
+      if (fait || r.data.parties) return;
+      setTimeout(function () {
+        if (document.contains(consigne) && b && b.disabled) permettre('Vous pouvez valider cette étape.');
+      }, (Number(r.data.attente_s) + 1) * 1000);
+    });
+    if (b) b.addEventListener('click', function () {
+      b.disabled = true;
+      lms().rpc('valider_etape_ref', { p_session_id: etat.seance.id, p_etape_ref: e.ref }).then(function (r) {
+        if (r.error) { alerte(p, r.error.message); b.disabled = false; return; }
+        rafraichirSeance(false).then(function () { enchainer(e); });
+      });
+    });
+  }
+
   function panneauSimple(p, tete, e) {
+    if (e.regle && e.regle.jeu === true && e.media_url && !APERCU) return void panneauJeu(p, tete, e);
     var fait = estValidee(e.id);
     if (fait) {
       p.innerHTML = tete + blocDocument(e.media_url, e.titre) +

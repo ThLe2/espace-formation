@@ -1289,7 +1289,76 @@ textarea.j-txt{width:100%;margin-top:.3rem;font-size:.86rem;min-height:0;height:
     var pLive = duJour ? lire('lms', 'v_suivi_jour?select=*&session_id=eq.' + s.id).catch(function () { return null; }) : Promise.resolve(null);
     var pBil = MATRICE.length ? chargerBilan().catch(function () { return null; }) : Promise.resolve(null);
     z.innerHTML = '<p class="muted">Calcul de l\'aperçu…</p>';
-    Promise.all([pLive, pBil]).then(function (r) { dessiner(r[0], r[1]); });
+    Promise.all([pLive, pBil]).then(function (r) {
+      dessiner(r[0], r[1]);
+      return chargerDasJeux().then(function (das) {
+        if (!das[s.da_code]) return;
+        return chargerJeux(s.id).then(function (h) {
+          if (J.seance !== s || J.etape !== 'suivi') return;
+          var ancien = z.querySelector('#j-jeux'); if (ancien) ancien.remove();
+          z.insertAdjacentHTML('beforeend', '<div id="j-jeux"><h3>Jeux de la séance</h3>' + h + '</div>');
+        });
+      });
+    }).catch(function () { /* les jeux sont un complément : le suivi reste affiché */ });
+  }
+
+  /* ---- Jeux (28/12/2026) : parties enregistrées par le portail, par séance.
+     Suivi seulement : ces scores n'entrent ni dans le /8 ni dans le /12. ---- */
+  var DAS_JEUX = null;
+  function chargerDasJeux() {
+    if (DAS_JEUX) return Promise.resolve(DAS_JEUX);
+    return Promise.all([lire('contenu', 'v_parcours?select=da_id&regle->>jeu=eq.true'), lire('contenu', 'das?select=id,code')])
+      .then(function (r) {
+        var ids = {}; (r[0] || []).forEach(function (x) { ids[x.da_id] = true; });
+        DAS_JEUX = {}; (r[1] || []).forEach(function (d) { if (ids[d.id]) DAS_JEUX[d.code] = true; });
+        return DAS_JEUX;
+      }).catch(function () { return {}; });
+  }
+  function dureeJeu(s) { s = Number(s) || 0; return s < 60 ? s + ' s' : Math.round(s / 60) + ' min'; }
+  function precisionsJeu(d) {
+    d = d || {}; var t = [];
+    if (d.aide) t.push('solution affichée');
+    if (d.faux) t.push(d.faux + ' sélection' + (d.faux > 1 ? 's' : '') + ' à tort');
+    if (d.erreurs) t.push(d.erreurs + ' essai' + (d.erreurs > 1 ? 's' : '') + ' manqué' + (d.erreurs > 1 ? 's' : ''));
+    if (d.indices) t.push('indices utilisés');
+    if (d.echanges) t.push(d.echanges + ' échanges');
+    return t.join(', ');
+  }
+  function tableauJeux(rows) {
+    if (!rows.length) return '<p class="muted">Aucun jeu ou aucun stagiaire pour cette séance.</p>';
+    var jeux = [], stags = [], parJ = {}, parS = {};
+    rows.forEach(function (r) {
+      if (!parJ[r.etape_id]) { parJ[r.etape_id] = true; jeux.push(r); }
+      if (!parS[r.stagiaire_id]) { parS[r.stagiaire_id] = { nom: r.nom + ' ' + r.prenom, c: {} }; stags.push(parS[r.stagiaire_id]); }
+      parS[r.stagiaire_id].c[r.etape_id] = r;
+    });
+    jeux.sort(function (x, y) { return x.rang - y.rang; });
+    return '<p class="muted">Dernier score de chaque stagiaire. Entraînement seulement : rien n\'entre dans les notes.</p>' +
+      '<div class="matrice"><table><tr><th>Stagiaire</th>' + jeux.map(function (x) {
+        return '<th>' + echappe(String(x.etape_titre).replace(/^(Jeu|Escape game)\s*—\s*/, '')) + '</th>'; }).join('') + '</tr>' +
+      stags.map(function (s) {
+        return '<tr><td>' + echappe(s.nom) + '</td>' + jeux.map(function (x) {
+          var r = s.c[x.etape_id];
+          if (!r || !r.parties) return '<td>' + (r && r.validee ? '<span class="etat attention">validé, aucune partie enregistrée</span>' : '—') + '</td>';
+          var pr = precisionsJeu(r.dernier_detail);
+          return '<td><strong>' + nombre(r.dernier) + ' / ' + nombre(r.total) + '</strong><br><span class="muted">' +
+            r.parties + ' partie' + (r.parties > 1 ? 's' : '') + (r.parties > 1 ? ' · meilleur ' + nombre(r.meilleur) : '') +
+            ' · ' + dureeJeu(r.duree_s) + (pr ? '<br>' + echappe(pr) : '') + '</span></td>';
+        }).join('') + '</tr>';
+      }).join('') + '</table></div>';
+  }
+  function chargerJeux(id) { return appeler('lms', 'jeux_de_la_seance', { p_session_id: id }).then(function (d) { return tableauJeux(d || []); }); }
+  function ouvrirJeux(id) {
+    var s = SEANCES.filter(function (x) { return x.id === id; })[0] || {};
+    var d = document.createElement('dialog');
+    d.id = 'jeux-dialogue'; d.style.cssText = 'width:min(70rem,94vw);max-height:88vh;border:1px solid var(--trame);border-radius:10px;padding:1.2rem';
+    d.innerHTML = '<h3 style="margin-top:0">Jeux — ' + echappe(s.da_libelle || '') + '<span class="etiquette">' + echappe(s.groupes || '') + '</span></h3>' +
+      '<div class="corps"><p class="muted">Chargement…</p></div><p><button class="btn-mini" type="button">Fermer</button></p>';
+    d.querySelector('button').addEventListener('click', function () { d.close(); });
+    d.addEventListener('close', function () { d.remove(); });
+    document.body.appendChild(d); d.showModal();
+    chargerJeux(id).then(function (h) { d.querySelector('.corps').innerHTML = h; })
+      .catch(function (e) { d.querySelector('.corps').innerHTML = '<div class="message err">' + echappe(e.message) + '</div>'; });
   }
 
   /* ---- 2. À corriger ----
@@ -2335,12 +2404,19 @@ textarea.j-txt{width:100%;margin-top:.3rem;font-size:.86rem;min-height:0;height:
                      : '<span class="etat attention">non affecté</span>') +
              (modeFormateur() ? '' : ' <button class="btn-mini" data-changer="' + s.id + '">Changer</button>') +
              '</td>' +
-           '<td>' + (modeFormateur() ? '' :
+           '<td><button class="btn-mini" data-jeux="' + s.id + '" data-da="' + echappe(s.da_code || '') + '" hidden>Jeux</button> ' + (modeFormateur() ? '' :
              '<button class="btn-mini" data-dupliquer="' + s.id + '">Dupliquer</button> ' +
              '<button class="btn-mini" data-cibler="' + s.id + '">Stagiaires</button> ' +
              '<button class="btn-mini" data-modifier="' + s.id + '">Modifier</button>') + '</td></tr>';
     });
     $('#liste').innerHTML = h + '</table>';
+    chargerDasJeux().then(function (das) {
+      Array.prototype.forEach.call($('#liste').querySelectorAll('[data-jeux]'), function (b) {
+        if (!das[b.dataset.da]) return;
+        b.hidden = false;
+        b.addEventListener('click', function () { ouvrirJeux(+this.dataset.jeux); });
+      });
+    });
     Array.prototype.forEach.call($('#liste').querySelectorAll('[data-changer]'), function (b) {
       b.addEventListener('click', function () { changerFormateur(+this.dataset.changer); });
     });
