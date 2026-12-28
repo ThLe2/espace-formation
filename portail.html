@@ -521,6 +521,17 @@ textarea:focus{border-color:var(--prune); outline:none; box-shadow:0 0 0 3px var
     .verdict.ok { color:var(--vert) }
     .verdict.ko { color:var(--prune) }
 
+  /* --- Documents à garder sous la main (28/12/2026) --- */
+    .ouvrir-doc { display: inline-flex; align-items: center; gap: .4rem; margin: .7rem .5rem 0 0; padding: .4rem .8rem; cursor: pointer;
+                  font: inherit; font-size: .86rem; font-weight: 600; text-align: left; color: var(--prune, #8C1E70); background: #fff;
+                  border: 1px solid var(--prune, #8C1E70); border-radius: 6px; }
+    .ouvrir-doc:hover, .ouvrir-doc:focus-visible { background: var(--prune, #8C1E70); color: #fff; }
+    .docs-utiles { margin: 0 0 1.2rem; padding: .7rem 1rem .85rem; border: 1px solid #D9CCD5; border-radius: 8px; background: #fff; }
+    .docs-utiles .eyebrow { margin: 0; }
+    .docs-utiles .muted { margin: .25rem 0 0; font-size: .84rem; }
+    .docs-utiles .ouvrir-doc { margin-top: .5rem; }
+    .fenetre-doc { margin: 0; padding: 1.2rem 1.4rem 2rem; background: #fff; }
+    .fenetre-doc h1 { font-size: 1.25rem; margin: 0 0 .8rem; }
   /* --- Dossier documentaire d'un cas pratique (panneau latéral) --- */
     .dossier { position: fixed; top: 0; right: 0; bottom: 0; width: min(50vw, 820px); z-index: 50;
                display: flex; flex-direction: column; background: #fff;
@@ -1227,6 +1238,155 @@ textarea:focus{border-color:var(--prune); outline:none; box-shadow:0 0 0 3px var
       (etat && etat.courante && etat.courante.titre) || a.textContent);
   });
 
+  /* --- Documents à garder sous la main (28/12/2026) ---------------------
+     Demande TMK : un document donné dans une étape (e-mail, fiche client,
+     procédure…) disparaissait une fois l'étape passée. Il s'ouvre désormais
+     dans une autre fenêtre, que le stagiaire garde à côté de son travail :
+       - depuis l'étape où il est donné, y compris une fois l'étape validée ;
+       - depuis les étapes suivantes du même dossier (« Dossier … — Situation N »),
+         et depuis celles qui le désignent par regle.documents = [réf. d'étapes] ;
+       - quand la consigne renvoie au mémo, celui du même module est proposé.
+     Jamais pendant un examen surveillé. Une évaluation ne propose que ses
+     propres documents, et seulement tant qu'elle n'est pas remise. */
+  var fenetresDoc = {};
+  function documentActif() {
+    return Object.keys(fenetresDoc).some(function (k) {
+      try { return !fenetresDoc[k].closed && fenetresDoc[k].document.hasFocus(); } catch (x) { return false; }
+    });
+  }
+  function ouvrirFenetre(cle, url) {
+    var l = Math.min(760, Math.round(screen.availWidth * .5)), ht = Math.round(screen.availHeight * .85), w = null;
+    var deja = fenetresDoc[cle];
+    if (deja && !deja.closed) { deja.focus(); return { w: deja, deja: true }; }
+    try {
+      w = window.open(url || '', 'doc-' + cle, 'popup=yes,resizable=yes,scrollbars=yes,width=' + l + ',height=' + ht +
+        ',left=' + Math.max(0, (screen.availLeft || 0) + screen.availWidth - l - 20) + ',top=' + ((screen.availTop || 0) + 30));
+    } catch (x) {}
+    if (w) { fenetresDoc[cle] = w; try { w.focus(); } catch (x) {} }
+    return { w: w, deja: false };
+  }
+  function pageDocument(titre, blocs) {
+    var styles = Array.prototype.map.call(document.querySelectorAll('style'), function (s) { return s.textContent; }).join('\n');
+    return '<!DOCTYPE html><html lang="fr"><head><meta charset="utf-8"><title>' + echappe(titre) + '</title><style>' + styles +
+      '</style></head><body class="fenetre-doc"><h1>' + echappe(titre) + '</h1>' + blocs + '</body></html>';
+  }
+  /* Même règle que dans le portail : le document se lit, il ne se copie pas. */
+  function protegerDocument(d) {
+    ['copy', 'cut', 'contextmenu', 'dragstart'].forEach(function (t) {
+      d.addEventListener(t, function (ev) { ev.preventDefault(); }, true);
+    });
+  }
+  function remplirFenetre(w, titre, blocs) {
+    var page = pageDocument(titre, blocs);
+    if (w) {
+      try { w.document.open(); w.document.write(page); w.document.close(); protegerDocument(w.document); return; } catch (x) { return; }
+    }
+    /* Fenêtre refusée par le navigateur : le document s'ouvre par-dessus le portail. */
+    ouvrirPleinEcran('about:blank', titre);
+    var f = document.querySelector('#plein-ecran iframe');
+    f.addEventListener('load', function () { try { protegerDocument(f.contentDocument); } catch (x) {} });
+    f.removeAttribute('src'); f.srcdoc = page;
+  }
+  function blocConsigne(groupe, consigne, bouton) {
+    return '<div class="atelier' + (estRiche(consigne) ? ' atelier-riche' : '') + '">' +
+           (groupe && !estRiche(consigne) ? '<p class="eyebrow">' + echappe(groupe) + '</p>' : '') +
+           (consigne ? (estRiche(consigne)
+             ? '<div class="atelier-consigne riche">' + riche(consigne) + '</div>'
+             : '<p class="atelier-consigne">' + forme(consigne) + '</p>') : '') + (bouton || '') + '</div>';
+  }
+  /* Un document, et non une simple phrase de consigne. */
+  function estDocument(c) {
+    return !!c && (/class="[^"]*\b(mail|lettre-doc|encadre|tab-doc)\b/.test(c) || texteBrut(c).length >= 250);
+  }
+  function documentsPermis(e) {
+    return !!e && !(e.regle && (e.regle.duree_min || e.regle.satisfaction)) && !(e.evalue && estValidee(e.id));
+  }
+  function lireConsignes(e) {
+    return Promise.resolve(contenu().rpc('questions_seance', { p_session_id: etat.seance.id, p_etape_id: e.id }))
+      .then(function (r) {
+        var vus = {}, l = [];
+        ((r && !r.error && r.data) || []).forEach(function (q) {
+          if (!q.consigne || vus[q.consigne]) return;
+          vus[q.consigne] = true;
+          if (estDocument(q.consigne)) l.push({ groupe: q.groupe, consigne: q.consigne });
+        });
+        return l;
+      });
+  }
+  /* Ouverture dans le clic même (sinon le navigateur bloque), contenu ensuite. */
+  function ouvrirDocumentEtape(e) {
+    if (e.media_url) {
+      if (!ouvrirFenetre('e' + e.id, e.media_url).w) ouvrirPleinEcran(e.media_url, e.titre);
+      return;
+    }
+    var o = ouvrirFenetre('e' + e.id);
+    if (o.deja) return;
+    if (o.w) remplirFenetre(o.w, e.titre, '<p class="muted">Chargement du document…</p>');
+    lireConsignes(e).then(function (l) {
+      remplirFenetre(o.w, e.titre, l.length ? l.map(function (x) { return blocConsigne(x.groupe, x.consigne); }).join('')
+        : '<p>Le document n\'a pas pu être chargé. Fermez cette fenêtre et recommencez.</p>');
+      if (!l.length) delete fenetresDoc['e' + e.id];
+    }, function () {
+      remplirFenetre(o.w, e.titre, '<p>Le document n\'a pas pu être chargé. Fermez cette fenêtre et recommencez.</p>');
+      delete fenetresDoc['e' + e.id];
+    });
+  }
+  function serieDossier(e) {
+    var m = /^(Dossier\b.*?)\s+—\s+Situation\s+\d/i.exec(e.titre || '');
+    return m ? m[1].toLowerCase() : null;
+  }
+  function moduleDe(e) { var m = /^(.*-m\d+)-/.exec((e && e.ref) || ''); return m ? m[1] : null; }
+  function documentsPrecedents(e, qs) {
+    if (!documentsPermis(e) || e.evalue) return [];
+    var serie = serieDossier(e), cites = (e.regle && e.regle.documents) || [], l = [];
+    var memo = (qs || []).some(function (q) { return /\bmémo\b/i.test(q.consigne || ''); }) ? moduleDe(e) : null;
+    for (var i = 0; i < etat.etapes.length; i++) {
+      var x = etat.etapes[i];
+      if (x.id === e.id) break;
+      if (x.evalue || x.type === 'video' || !estOuverte(x)) continue;
+      if (cites.indexOf(x.ref) >= 0 || (serie && serieDossier(x) === serie) ||
+          (memo && x.type === 'lecture' && moduleDe(x) === memo && /-memo$/.test(x.ref || ''))) l.push(x);
+    }
+    return l;
+  }
+  function boutonDocument(attributs, texte) {
+    return '<button type="button" class="ouvrir-doc" ' + attributs + '><span aria-hidden="true">⧉</span> ' + echappe(texte) + '</button>';
+  }
+  function htmlDocuments(l, titre) {
+    if (!l.length) return '';
+    return '<div class="docs-utiles"><p class="eyebrow">' + echappe(titre) + '</p>' +
+      '<p class="muted">Chaque document s\'ouvre dans une autre fenêtre : gardez-la ouverte à côté de votre travail.</p>' +
+      l.map(function (x) { return boutonDocument('data-doc-etape="' + x.id + '"', x.titre); }).join('') + '</div>';
+  }
+  /* Étape validée : le document reste consultable au-dessus du résultat. */
+  function poserDocumentsValides(p, e) {
+    if (!documentsPermis(e)) return;
+    var prec = documentsPrecedents(e);
+    function poser(l) {
+      var t = p.querySelector('.panneau-tete');
+      if (!t || !l.length || etat.courante !== e && (!etat.courante || etat.courante.id !== e.id)) return;
+      var anc = p.querySelector('.docs-utiles'); if (anc) anc.remove();
+      t.insertAdjacentHTML('afterend', htmlDocuments(l, 'Revoir les documents'));
+    }
+    poser(prec);
+    if (e.media_url) return;   /* dossier déjà affiché dans le panneau latéral */
+    lireConsignes(e).then(function (l) { if (l.length) poser(prec.concat([e])); }, function () {});
+  }
+  document.addEventListener('click', function (ev) {
+    var b = ev.target.closest && ev.target.closest('[data-doc-etape],[data-doc-consigne]');
+    if (!b) return;
+    ev.preventDefault();
+    if (b.hasAttribute('data-doc-etape')) {
+      var x = etat.etapes.filter(function (y) { return y.id === +b.getAttribute('data-doc-etape'); })[0];
+      if (x) ouvrirDocumentEtape(x);
+      return;
+    }
+    var e = etat.courante, q = e && e._docs && e._docs[+b.getAttribute('data-doc-consigne')];
+    if (!q) return;
+    var o = ouvrirFenetre('c' + e.id + '-' + b.getAttribute('data-doc-consigne'));
+    if (!o.deja) remplirFenetre(o.w, q.groupe || e.titre, blocConsigne(null, q.consigne));
+  });
+
   function libelleType(t) {
     return ({ video:'Capsule vidéo', lecture:'Lecture', document:'Document',
               exercice:'Exercice', qcm:'Questionnaire', cas_pratique:'Cas pratique' })[t] || t;
@@ -1682,6 +1842,7 @@ textarea:focus{border-color:var(--prune); outline:none; box-shadow:0 0 0 3px var
     d.id = 'dossier'; d.className = 'dossier'; d.setAttribute('aria-label', 'Votre dossier');
     d.innerHTML = '<div class="dossier-tete"><strong>Votre dossier</strong><span>' +
       '<a href="' + echappe(url) + '" target="_blank" rel="noopener" data-plein-ecran="' + echappe(url) + '">Plein écran</a>' +
+      (documentsPermis(e) ? '<button type="button" data-doc-etape="' + e.id + '" style="margin-right:.6rem">Autre fenêtre</button>' : '') +
       '<button type="button" id="dossier-masquer">Masquer</button></span></div>' +
       '<iframe src="' + echappe(url) + '" title="Votre dossier"></iframe>';
     var b = document.createElement('button');
@@ -1883,7 +2044,9 @@ textarea:focus{border-color:var(--prune); outline:none; box-shadow:0 0 0 3px var
       tete = '<div class="panneau-tete"><p class="eyebrow">' + libelleType(e.type) + '</p>' +
              '<div class="tete-ligne"><h2>' + echappe(e.titre) + '</h2>' +
              '<a class="pe-titre" href="' + echappe(e.media_url) + '" target="_blank" rel="noopener" data-plein-ecran="' + echappe(urlPe) + '">' +
-             '⤢ Ouvrir en plein écran pour une meilleure visibilité</a></div></div>';
+             '⤢ Ouvrir en plein écran pour une meilleure visibilité</a></div>' +
+             (/^(jeu\b|présentation)/i.test(e.titre || '') ? '' :
+               boutonDocument('data-doc-etape="' + e.id + '"', 'Ouvrir ce document dans une autre fenêtre')) + '</div>';
     }
 
     if (estValidee(e.id)) effacerBrouillon(e);
@@ -2626,6 +2789,22 @@ textarea:focus{border-color:var(--prune); outline:none; box-shadow:0 0 0 3px var
       q.derniere_s = sec(); q.modifs++;
     }
     function coller() { s.collages++; }
+    /* Lire un document du portail dans sa fenêtre n'est pas une sortie (28/12/2026) :
+       le curseur n'y arrive qu'après la perte de focus, d'où le court délai. */
+    var attente = null, veille = null;
+    function perte() {
+      if (ex) { sortie(); return; }
+      if (attente) clearTimeout(attente);
+      attente = setTimeout(function () {
+        attente = null;
+        if (document.hasFocus()) return;
+        if (!documentActif()) { sortie(); return; }
+        if (!veille) veille = setInterval(function () {
+          if (document.hasFocus()) { clearInterval(veille); veille = null; }
+          else if (!documentActif()) { clearInterval(veille); veille = null; sortie(); }
+        }, 1000);
+      }, 300);
+    }
     function sortie() {
       if (quitte === null) {
         quitte = Date.now(); s.sorties++;
@@ -2637,19 +2816,21 @@ textarea:focus{border-color:var(--prune); outline:none; box-shadow:0 0 0 3px var
       if (envoiSortie) { clearTimeout(envoiSortie); envoiSortie = null; }
       if (sortieSignalee) { sortieSignalee = false; signaler('retour'); }
     }
-    function vis() { if (document.hidden) sortie(); else retour(); }
+    function vis() { if (document.hidden) perte(); else retour(); }
     p.addEventListener('input', noter, true);
     p.addEventListener('change', noter, true);
     p.addEventListener('paste', coller, true);
     document.addEventListener('visibilitychange', vis);
-    window.addEventListener('blur', sortie);
+    window.addEventListener('blur', perte);
     window.addEventListener('focus', retour);
     if (ex) document.addEventListener('fullscreenchange', pleinEcran);
     var api = {
       exporter: function () { retour(); s.duree_s = sec(); return s; },
       arreter: function () {
         document.removeEventListener('visibilitychange', vis);
-        window.removeEventListener('blur', sortie);
+        window.removeEventListener('blur', perte);
+        if (attente) clearTimeout(attente);
+        if (veille) clearInterval(veille);
         window.removeEventListener('focus', retour);
         if (ex) {
           document.removeEventListener('fullscreenchange', pleinEcran);
@@ -2741,7 +2922,8 @@ textarea:focus{border-color:var(--prune); outline:none; box-shadow:0 0 0 3px var
         var qs = r.data || [];
         if (!qs.length) { p.innerHTML = tete + '<p class="muted">Aucune question dans cette étape.</p>'; return; }
 
-        var h = tete + '<form id="form-qcm">';
+        var h = tete + htmlDocuments(documentsPrecedents(e, qs), 'Documents à garder sous la main') + '<form id="form-qcm">';
+        e._docs = [];
         var groupeCourant = null, consigneCourante = null;
         /* Groupes rendus en tri à colonnes : regle.colonnes = [noms de groupes] */
         var colonnes = (e.regle && e.regle.colonnes) || [], triFait = {};
@@ -2753,12 +2935,12 @@ textarea:focus{border-color:var(--prune); outline:none; box-shadow:0 0 0 3px var
           if (q.groupe !== groupeCourant || q.consigne !== consigneCourante) {
             groupeCourant = q.groupe; consigneCourante = q.consigne;
             if (q.groupe || q.consigne) {
-              h += '<div class="atelier' + (estRiche(q.consigne) ? ' atelier-riche' : '') + '">' +
-                   (q.groupe && !estRiche(q.consigne) ? '<p class="eyebrow">' + echappe(q.groupe) + '</p>' : '') +
-                   (q.consigne ? (estRiche(q.consigne)
-                     ? '<div class="atelier-consigne riche">' + riche(q.consigne) + '</div>'
-                     : '<p class="atelier-consigne">' + forme(q.consigne) + '</p>') : '') +
-                   '</div>';
+              var btDoc = '';
+              if (documentsPermis(e) && estDocument(q.consigne)) {
+                e._docs.push({ groupe: q.groupe, consigne: q.consigne });
+                btDoc = boutonDocument('data-doc-consigne="' + (e._docs.length - 1) + '"', 'Ouvrir ce document dans une autre fenêtre');
+              }
+              h += blocConsigne(q.groupe, q.consigne, btDoc);
             }
           }
           if (q.type === 'unique' && q.groupe && colonnes.indexOf(q.groupe) >= 0) {
@@ -3441,6 +3623,7 @@ textarea:focus{border-color:var(--prune); outline:none; box-shadow:0 0 0 3px var
            (e.regle && e.regle.restituer_corrige === false ? 'Télécharger ma copie' : 'Télécharger mon corrigé') + '</button>' : '') +
          boutonSuivant() + '</div>';
     p.innerHTML = h;
+    poserDocumentsValides(p, e);
     if (avecCorrige) $('#telecharger-corrige').addEventListener('click', function () { telechargerCorrige(e, res); });
     Array.prototype.forEach.call(p.querySelectorAll('.autoeval'), function (bloc) {
       var cases = bloc.querySelectorAll('.autoeval-case'), bil = bloc.querySelector('.autoeval-bilan');
