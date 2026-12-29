@@ -4431,7 +4431,7 @@ textarea.j-txt{width:100%;margin-top:.3rem;font-size:.86rem;min-height:0;height:
       h += '<div class="fb-blocs"><div class="fb-bloc"><div class="fb-titre"><span>Travail du stagiaire</span><span data-n8></span></div>' +
         li('Exercices faits : ' + c.exos_faits + ' sur ' + c.exos_total, nombre(c.pts_exos) + ' / 2') +
         li('Temps : ' + temps, nombre(c.pts_temps) + ' / 2') +
-        li('Réussite dans le travail : ' + c.reussite_pct + ' %', nombre(c.pts_reussite) + ' / 2') +
+        li('Réussite dans le travail (hors positionnement et évaluation finale) : ' + c.reussite_pct + ' %', nombre(c.pts_reussite) + ' / 2') +
         choix('travail', 'Votre appréciation : travail et implication', s.bareme ? s.appreciation_travail : null) + '</div>' +
         '<div class="fb-bloc"><div class="fb-titre"><span>Acquisitions à chaud</span><span data-n12></span></div>' +
         li('Évaluation finale : ' + c.eval_pct + ' %' + (c.eval_remise ? '' : ' <span class="etat alerte">non remise</span>'), nombre(c.pts_eval) + ' / 8,4') +
