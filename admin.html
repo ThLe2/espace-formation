@@ -143,6 +143,23 @@ td.perso-actions .btn-mini{margin-left:.3rem}
 .lettre-vue{font-family:Georgia,'Times New Roman',serif;font-size:.9rem;line-height:1.45;background:#fff;border:1px solid var(--trame);padding:.7rem .9rem;white-space:normal;min-width:22rem}
 .lettre-vue .l{white-space:pre-wrap;min-height:1.3em}.lettre-vue .l.droite{margin-left:50%}.lettre-vue .l.centre{text-align:center}
 .matrice{overflow-x:auto}
+/* Bilan au barème de la direction (29/12/2026) : une fiche par stagiaire. */
+.fiche-bilan{border:1px solid var(--trame);border-radius:10px;background:#fff;padding:.9rem 1rem;margin-top:.9rem}
+.fiche-bilan.incomplet{border-color:var(--rouge)}
+.fb-tete{display:flex;justify-content:space-between;align-items:baseline;gap:.6rem;flex-wrap:wrap}
+.fb-tot{font-size:1.25rem;font-weight:700;color:var(--prune-fonce)}
+.fb-blocs{display:grid;grid-template-columns:repeat(auto-fit,minmax(20rem,1fr));gap:.8rem;margin-top:.6rem}
+.fb-bloc{border:1px solid var(--trame);border-radius:8px;padding:.6rem .8rem}
+.fb-titre,.fb-li{display:flex;justify-content:space-between;gap:.8rem}
+.fb-titre{font-weight:700;color:var(--prune-fonce)}
+.fb-li{font-size:.86rem;padding:.28rem 0;border-bottom:1px solid var(--trame)}
+.fb-li span:last-child{white-space:nowrap}
+.fb-appr{margin-top:.6rem;padding:.55rem .65rem;border:1px solid var(--prune);border-radius:7px;font-size:.86rem}
+.fb-choix{display:flex;flex-wrap:wrap;gap:.3rem;margin-top:.4rem}
+.fb-choix button[aria-pressed=true]{background:var(--prune);color:#fff;border-color:var(--prune)}
+.fb-textes{display:grid;grid-template-columns:repeat(auto-fit,minmax(18rem,1fr));gap:.8rem;margin-top:.7rem;font-size:.84rem}
+.fb-textes textarea{width:100%;font-family:inherit;font-size:.84rem;line-height:1.4}
+.fb-ajust{margin-top:.6rem;font-size:.86rem}.fb-ajust input[type=number]{width:5rem}.fb-ajust input[type=text]{width:100%;max-width:32rem}
 .table-bilan td{vertical-align:top}.table-bilan textarea{font-family:inherit;white-space:pre-wrap;line-height:1.4}.table-bilan th{font-size:.74rem;max-width:11rem;white-space:normal}
 .el-ok{color:var(--vert);font-size:.84rem;margin:.2rem 0}
 .el-ko{color:var(--rouge);font-size:.84rem;margin:.2rem 0}
@@ -1276,6 +1293,7 @@ textarea.j-txt{width:100%;margin-top:.3rem;font-size:.86rem;min-height:0;height:
         var n12 = sv.note_acquisitions != null ? Number(sv.note_acquisitions) : p && p.n12;
         var absent = b && b.x && b.x.absent;
         var tot = n8 != null && n12 != null ? n8 + n12 : null;
+        var aSaisir = b && b.d && !absent && !sv.maj_le;
         var faits = p ? p.commentaire.replace(/^Résultat au quiz de connaissances : [^.]*\.\s*/, '') : '';
         h += '<tr><td>' + echappe(l.nom + ' ' + l.prenom) + (sv.maj_le ? ' <span class="etat ok" style="font-size:.68rem">validé</span>' : '') + '</td>' +
           (live ? '<td>' + echappe(x && x.arrivee || '—') + '</td><td>' + (x ? (x.etapes_faites || 0) + ' / ' + (x.etapes_total || 0) : '—') + '</td>' +
@@ -1284,7 +1302,7 @@ textarea.j-txt{width:100%;margin-top:.3rem;font-size:.86rem;min-height:0;height:
           (absent ? '<td colspan="3"><span class="etat alerte">absent</span></td><td></td>' :
             '<td class="j-apercu">' + (n8 == null ? '—' : nombre(n8)) + '</td><td class="j-apercu">' + (n12 == null ? '—' : nombre(n12)) + '</td>' +
             '<td class="j-apercu"><strong>' + (tot == null ? '—' : nombre(tot)) + '</strong></td>' +
-            '<td style="font-size:.8rem;color:var(--gris-moyen)">' + echappe(faits) + '</td>') + '</tr>';
+            '<td style="font-size:.8rem;color:var(--gris-moyen)">' + (aSaisir ? '<span class="etat attention" style="font-size:.7rem">appréciation à saisir</span> ' : '') + echappe(faits) + '</td>') + '</tr>';
       });
       h += '</table>';
       var notes = lignes.map(function (l) { var b = bil && bil.parStag[l.id]; if (!b || !b.prop || (b.x && b.x.absent)) return null;
@@ -1294,7 +1312,9 @@ textarea.j-txt{width:100%;margin-top:.3rem;font-size:.86rem;min-height:0;height:
       z.innerHTML = (bil ? '<div class="message' + (reste ? '' : ' ok') + '" style="margin-top:0">' +
           (reste ? '<strong>Aperçu provisoire</strong> : ' + reste + ' réponse' + (reste > 1 ? 's' : '') + ' encore à revoir dans « À corriger ». ' +
                    'Les /12 reposent pour l\'instant sur les pré-notes automatiques et baisseront ou monteront avec vos corrections.'
+                 : bil.direction ? 'Toutes les réponses sont revues : il reste à choisir vos deux appréciations par stagiaire dans le bilan.'
                  : 'Toutes les réponses sont revues : ces notes sont celles que proposera le bilan.') +
+          (bil.direction ? ' Tant que vos appréciations ne sont pas saisies, les notes sont calculées avec « Conforme à l\'attendu ».' : '') +
           (moy != null ? ' Moyenne du groupe : <strong>' + nombre(Math.round(moy * 100) / 100) + ' / 20</strong>.' : '') + '</div>' : '') +
         '<p class="muted">' + (duJour ? 'Séance du jour, suivi en direct. ' : '') +
         'Les copies sont les étapes notées du module ; les questionnaires d\'avis et les exercices non notés n\'y figurent pas.</p>' + h;
@@ -1715,8 +1735,8 @@ textarea.j-txt{width:100%;margin-top:.3rem;font-size:.86rem;min-height:0;height:
     z.innerHTML = '<p class="muted">Calcul des propositions…</p>';
     chargerBilan().then(function () {
       var lignes = pivoter().lignes.filter(function (l) { return BILAN.parStag[l.id]; });
-      z.innerHTML = '<div id="j-msg"></div><p class="muted" style="font-size:.84rem">' + TEXTE_REGLES_BILAN + '</p>' +
-        '<div class="matrice">' + ENTETE_BILAN + lignes.map(function (l) { return ligneBilan(BILAN.parStag[l.id], l.nom + ' ' + l.prenom); }).join('') + '</table></div>' +
+      z.innerHTML = '<p class="muted" style="font-size:.84rem">' + texteReglesBilan() + '</p>' +
+        htmlBilans(lignes) + '<div id="j-msg"></div>' +
         '<div class="actions"><button class="btn" data-btout>Tout valider</button>' +
         '<button class="btn btn-secondaire" id="j-pdf">Relevé PDF du groupe</button>' +
         '<button class="btn btn-secondaire" data-bcsv>Exporter en CSV</button></div>';
@@ -4345,16 +4365,183 @@ textarea.j-txt{width:100%;margin-top:.3rem;font-size:.86rem;min-height:0;height:
     var m = MATRICE[0];
     var pComs = lire('eval', 'commentaires_formateur?select=stagiaire_id,texte&tentative_id=is.null&groupe_id=eq.' + m.groupe_id + '&da_id=eq.' + m.da_id)
       .catch(function () { return []; });
-    return Promise.all([appeler('eval', 'bilan_da', { p_groupe: m.groupe_id, p_da: m.da_id }), indicateursBilan(), pComs]).then(function (rr) {
+    return Promise.all([appeler('eval', 'bilan_da', { p_groupe: m.groupe_id, p_da: m.da_id }), indicateursBilan(), pComs,
+      /* 29/12/2026 : critères du barème de la direction ; vide pour les DA antérieurs au 30/12/2026. */
+      appeler('eval', 'criteres_direction', { p_groupe: m.groupe_id, p_da: m.da_id })]).then(function (rr) {
+      var crit = {}; (rr[3] || []).forEach(function (c) { crit[c.stagiaire_id] = c; });
       var rows = rr[0], ind = rr[1], coms = {};
       (rr[2] || []).forEach(function (c) { coms[c.stagiaire_id] = c.texte; });
       rows = (rows || []).filter(function (b) { return !(ind[b.stagiaire_id] && ind[b.stagiaire_id].sorti); });
       rows.forEach(function (b) { b.x = ind[b.stagiaire_id] || {}; b.comFormateur = coms[b.stagiaire_id] || ''; });
       var temps = (rows || []).map(function (b) { return b.temps_s || 0; }).filter(Boolean).sort(function (a, c) { return a - c; });
       var med = temps.length ? temps[Math.floor(temps.length / 2)] : null;
-      BILAN = { groupe: m.groupe_id, da: m.da_id, med: med, parStag: {} };
-      (rows || []).forEach(function (b) { b.prop = propositionBilan(b, med); BILAN.parStag[b.stagiaire_id] = b; });
+      BILAN = { groupe: m.groupe_id, da: m.da_id, med: med, parStag: {}, direction: !!(rr[3] || []).length };
+      (rows || []).forEach(function (b) { b.d = crit[b.stagiaire_id] || null; b.prop = b.d ? propositionDirection(b, med) : propositionBilan(b, med); BILAN.parStag[b.stagiaire_id] = b; });
       return BILAN;
+    });
+  }
+  /* ------------------------------------------------------------------ *
+   * Barème de la direction (29/12/2026), DA joués à partir du 30/12/2026
+   * /8  : exercices faits, temps, réussite, appréciation du formateur (2 points chacun)
+   * /12 : évaluation finale 8,4 + investissement 2,4 (reprise du /8) + formateur 1,2
+   * Les critères viennent de eval.criteres_direction ; la note enregistrée
+   * est recalculée par eval.enregistrer_bilan_direction.
+   * ------------------------------------------------------------------ */
+  var APPRECIATIONS = ['Pas d\'implication', 'Insuffisant', 'Conforme à l\'attendu', 'Au-dessus de l\'attendu', 'Exceptionnel'];
+  function calculDirection(c, a8, a12) {
+    var n8 = Number(c.pts_exos) + Number(c.pts_temps) + Number(c.pts_reussite) + 0.5 * a8, inv = 2.4 * n8 / 8;
+    return { n8: n8, inv: inv, n12: Math.round((Number(c.pts_eval) + inv + 0.3 * a12) * 4 + 1e-9) / 4 };
+  }
+  function propositionDirection(b, med) {
+    var c = b.d, p = propositionBilan(b, med);
+    if (c.absent) return p;
+    var n = calculDirection(c, 2, 2);
+    /* Le commentaire ne parle de rapidité que si elle est réelle, et dit laquelle. */
+    var com = p.commentaire.replace(/Résultat au quiz de connaissances : [\d,]+\/4\.\s*/, '').replace(/\s*DA réalisé rapidement \([^)]*\)\./, '');
+    if (c.copies_rapides) com += ' ' + c.copies_rapides + ' copie' + (c.copies_rapides > 1 ? 's bouclées' : ' bouclée') + ' trop vite (moins de 30 % du temps médian du groupe).';
+    if (c.temps_pct < 70) com += ' DA réalisé rapidement (' + duree(c.temps_s) + ' contre ' + duree(c.mediane_s) + ' en médiane pour le groupe).';
+    return { n8: n.n8, n12: n.n12, commentaire: com.trim(), axes: p.axes };
+  }
+  function texteReglesBilan() {
+    return !BILAN.direction ? TEXTE_REGLES_BILAN :
+      '<strong>Barème du 30/12/2026.</strong> Le LMS calcule les critères ; vous choisissez <strong>deux appréciations par stagiaire</strong>, puis vous validez. ' +
+      'Repère : un travail conforme à ce qui est demandé correspond à « Conforme à l\'attendu ». ' +
+      'Une note peut être ajustée, en indiquant le motif. Seul ce qui est validé est enregistré.';
+  }
+  function htmlBilans(lignes) {
+    if (BILAN.direction) return lignes.map(function (l) { return ficheBilan(BILAN.parStag[l.id], l.nom + ' ' + l.prenom); }).join('');
+    return '<div class="matrice">' + ENTETE_BILAN + lignes.map(function (l) { return ligneBilan(BILAN.parStag[l.id], l.nom + ' ' + l.prenom); }).join('') + '</table></div>';
+  }
+  function ficheBilan(b, nom) {
+    var s = b.saisie || {}, c = b.d, p = b.prop;
+    function li(t, v) { return '<div class="fb-li"><span>' + t + '</span><span>' + v + '</span></div>'; }
+    function choix(cle, titre, v) {
+      return '<div class="fb-appr"><div class="fb-titre"><span>' + titre + '</span><span data-pts="' + cle + '"></span></div>' +
+        '<div class="fb-choix" role="group" aria-label="' + titre + '" data-choix="' + cle + '">' + APPRECIATIONS.map(function (l, i) {
+          return '<button type="button" class="btn-mini" data-niveau="' + i + '" aria-pressed="' + (v === i) + '">' + echappe(l) + '</button>'; }).join('') + '</div></div>';
+    }
+    var etat = s.maj_le ? '<span class="etat ok" data-etat>validé le ' + echappe(String(s.maj_le).slice(0, 10).split('-').reverse().join('/')) + '</span>'
+      : c.absent ? '<span class="etat alerte" data-etat>absent</span>' : '<span class="etat attention" data-etat>appréciations à saisir</span>';
+    var h = '<div class="fiche-bilan" data-bilan="' + echappe(b.stagiaire_id) + '"><div class="fb-tete"><span><strong>' + echappe(nom) + '</strong> ' + etat + '</span>' +
+      '<span class="fb-tot" data-btot aria-live="polite"></span></div>';
+    if (!c.absent) {
+      var temps = c.temps_pct + ' % du temps médian (' + duree(c.temps_s) + ' contre ' + duree(c.mediane_s) + ')';
+      if (c.copies_rapides) temps += '<br>−0,5 : ' + c.copies_rapides + ' copie' + (c.copies_rapides > 1 ? 's bouclées' : ' bouclée') + ' trop vite';
+      if (c.inactif) temps += '<br>−0,5 : plus de 3 h sans activité';
+      h += '<div class="fb-blocs"><div class="fb-bloc"><div class="fb-titre"><span>Travail du stagiaire</span><span data-n8></span></div>' +
+        li('Exercices faits : ' + c.exos_faits + ' sur ' + c.exos_total, nombre(c.pts_exos) + ' / 2') +
+        li('Temps : ' + temps, nombre(c.pts_temps) + ' / 2') +
+        li('Réussite dans le travail : ' + c.reussite_pct + ' %', nombre(c.pts_reussite) + ' / 2') +
+        choix('travail', 'Votre appréciation : travail et implication', s.bareme ? s.appreciation_travail : null) + '</div>' +
+        '<div class="fb-bloc"><div class="fb-titre"><span>Acquisitions à chaud</span><span data-n12></span></div>' +
+        li('Évaluation finale : ' + c.eval_pct + ' %' + (c.eval_remise ? '' : ' <span class="etat alerte">non remise</span>'), nombre(c.pts_eval) + ' / 8,4') +
+        li('Investissement (reprise de la note sur 8)', '<span data-inv></span>') +
+        choix('acquis', 'Votre appréciation : travail et résultats finaux', s.bareme ? s.appreciation_acquisitions : null) + '</div></div>' +
+        '<details class="fb-ajust"' + (s.motif_ajustement ? ' open' : '') + '><summary>Ajuster la note</summary><p>' +
+        '<label>/8 <input type="number" min="0" max="8" step="0.25" data-a8 value="' + (s.motif_ajustement ? Number(s.note_distanciel) : '') + '"></label> ' +
+        '<label>/12 <input type="number" min="0" max="12" step="0.25" data-a12 value="' + (s.motif_ajustement ? Number(s.note_acquisitions) : '') + '"></label></p>' +
+        '<label>Motif (obligatoire) <input type="text" data-motif value="' + echappe(s.motif_ajustement || '') + '"></label></details>';
+    }
+    return h + '<div class="fb-textes"><label>Commentaire global<textarea data-bcom rows="4">' + echappe(s.maj_le ? s.commentaire || '' : p.commentaire) + '</textarea></label>' +
+      '<label>Axes d\'amélioration<textarea data-baxes rows="4">' + echappe(s.maj_le ? s.axes || '' : p.axes) + '</textarea></label></div>' +
+      '<div data-berr aria-live="polite"></div><div class="actions"><button class="btn-mini" data-benr>' + (s.maj_le ? 'Mettre à jour' : 'Valider') + '</button></div></div>';
+  }
+  function lireFiche(f) {
+    var b = BILAN.parStag[f.dataset.bilan], c = b.d;
+    function niv(k) { var x = f.querySelector('[data-choix="' + k + '"] [aria-pressed="true"]'); return x ? +x.dataset.niveau : null; }
+    function nb(sel) { var x = f.querySelector(sel); var v = x ? parseFloat(String(x.value).replace(',', '.')) : NaN; return isNaN(v) ? null : v; }
+    var r = { c: c, a8: niv('travail'), a12: niv('acquis'), aj8: nb('[data-a8]'), aj12: nb('[data-a12]'),
+              motif: c.absent ? '' : f.querySelector('[data-motif]').value.trim() };
+    if (c.absent) return r;
+    var n = calculDirection(c, r.a8 == null ? 2 : r.a8, r.a12 == null ? 2 : r.a12);
+    r.calc = n; r.complet = r.a8 != null && r.a12 != null;
+    if (r.aj8 != null && Math.abs(r.aj8 - n.n8) < 1e-6) r.aj8 = null;
+    if (r.aj12 != null && Math.abs(r.aj12 - n.n12) < 1e-6) r.aj12 = null;
+    r.n8 = r.aj8 != null ? r.aj8 : n.n8; r.n12 = r.aj12 != null ? r.aj12 : n.n12;
+    return r;
+  }
+  function brancherFiches(zone, apres) {
+    var fiches = Array.prototype.slice.call(zone.querySelectorAll('.fiche-bilan'));
+    function afficher(f) {
+      var r = lireFiche(f);
+      if (r.c.absent) { f.querySelector('[data-btot]').textContent = '— / 20'; return; }
+      f.querySelector('[data-pts="travail"]').textContent = r.a8 == null ? '— / 2' : nombre(0.5 * r.a8) + ' / 2';
+      f.querySelector('[data-pts="acquis"]').textContent = r.a12 == null ? '— / 1,2' : nombre(0.3 * r.a12) + ' / 1,2';
+      f.querySelector('[data-inv]').textContent = r.a8 == null ? '— / 2,4' : nombre(r.calc.inv) + ' / 2,4';
+      f.querySelector('[data-n8]').textContent = r.a8 == null && r.aj8 == null ? '— / 8' : nombre(r.n8) + ' / 8';
+      f.querySelector('[data-n12]').textContent = !r.complet && r.aj12 == null ? '— / 12' : nombre(r.n12) + ' / 12';
+      f.querySelector('[data-btot]').textContent = r.complet ? nombre(r.n8 + r.n12) + ' / 20' : '— / 20';
+    }
+    function manque(f) {
+      var r = lireFiche(f);
+      if (r.c.absent) return '';
+      if (!r.complet) return 'Choisissez les deux appréciations avant de valider.';
+      if (r.n8 < 0 || r.n8 > 8) return 'La note de travail va de 0 à 8.';
+      if (r.n12 < 0 || r.n12 > 12) return 'La note d\'acquisitions va de 0 à 12.';
+      if ((r.aj8 != null || r.aj12 != null) && !r.motif) return 'Indiquez le motif de l\'ajustement de la note.';
+      return '';
+    }
+    function erreur(f, t) {
+      f.classList.toggle('incomplet', !!t);
+      f.querySelector('[data-berr]').innerHTML = t ? '<div class="message err">' + echappe(t) + '</div>' : '';
+    }
+    function enregistrer(f) {
+      var r = lireFiche(f), bt = f.querySelector('[data-benr]'), lib = bt.textContent;
+      bt.disabled = true; bt.textContent = 'Enregistrement…';
+      return appeler('eval', 'enregistrer_bilan_direction', { p_stagiaire: f.dataset.bilan, p_groupe: BILAN.groupe, p_da: BILAN.da,
+        p_appr_travail: r.a8, p_appr_acquisitions: r.a12, p_note8: r.aj8, p_note12: r.aj12, p_motif: r.motif || null,
+        p_commentaire: f.querySelector('[data-bcom]').value, p_axes: f.querySelector('[data-baxes]').value })
+        .then(function () { bt.disabled = false; bt.textContent = 'Mettre à jour'; f.dataset.modifie = ''; erreur(f, '');
+          var et = f.querySelector('[data-etat]'); et.className = 'etat ok'; et.textContent = 'validé à l\'instant'; })
+        .catch(function (e) { bt.disabled = false; bt.textContent = lib; erreur(f, e.message); throw e; });
+    }
+    fiches.forEach(function (f) {
+      afficher(f);
+      var s = BILAN.parStag[f.dataset.bilan].saisie || {}, r0 = lireFiche(f);
+      if (s.maj_le && r0.complet && !s.motif_ajustement && (Math.abs(r0.n8 - Number(s.note_distanciel)) > 1e-6 || Math.abs(r0.n12 - Number(s.note_acquisitions)) > 1e-6))
+        f.querySelector('[data-berr]').innerHTML = '<div class="message">Note validée : ' + nombre(Number(s.note_distanciel) + Number(s.note_acquisitions)) +
+          ' / 20. Les copies ou les temps ont changé depuis : cliquez sur « Mettre à jour » pour retenir ' + nombre(r0.n8 + r0.n12) + ' / 20.</div>';
+      function modifie() { f.dataset.modifie = '1'; erreur(f, ''); afficher(f);
+        var et = f.querySelector('[data-etat]'); if (!r0.c.absent) { et.className = 'etat attention'; et.textContent = lireFiche(f).complet ? 'à valider' : 'appréciations à saisir'; } }
+      Array.prototype.forEach.call(f.querySelectorAll('[data-niveau]'), function (x) {
+        x.addEventListener('click', function (ev) { ev.preventDefault();
+          Array.prototype.forEach.call(x.parentNode.children, function (y) { y.setAttribute('aria-pressed', String(y === x)); }); modifie(); });
+      });
+      Array.prototype.forEach.call(f.querySelectorAll('input,textarea'), function (x) { x.addEventListener('input', modifie); });
+      f.querySelector('[data-benr]').addEventListener('click', function (ev) { ev.preventDefault();
+        var m = manque(f); if (m) { erreur(f, m); return; }
+        enregistrer(f).then(function () { if (apres) apres('Bilan enregistré.', 'ok'); }, function () { /* message affiché dans la fiche */ });
+      });
+    });
+    var tout = zone.querySelector('[data-btout]');
+    if (tout) tout.addEventListener('click', function (ev) {
+      ev.preventDefault();
+      var prets = [], incomplets = 0, rates = 0;
+      fiches.forEach(function (f) { var m = manque(f); if (m) { incomplets++; erreur(f, m); } else prets.push(f); });
+      tout.disabled = true;
+      prets.reduce(function (pr, f) { return pr.then(function () { return enregistrer(f).catch(function () { rates++; }); }); }, Promise.resolve()).then(function () {
+        tout.disabled = false;
+        var n = prets.length - rates;
+        if (apres) apres(n + ' bilan' + (n > 1 ? 's enregistrés' : ' enregistré') + '.' +
+          (incomplets ? ' ' + incomplets + ' à compléter, encadré' + (incomplets > 1 ? 's' : '') + ' en rouge.' : '') + (rates ? ' ' + rates + ' en erreur.' : ''), incomplets || rates ? 'err' : 'ok');
+      });
+    });
+    var csv = zone.querySelector('[data-bcsv]');
+    if (csv) csv.addEventListener('click', function (ev) {
+      ev.preventDefault();
+      var l = [['Nom', 'Prénom', 'Exercices faits /2', 'Temps /2', 'Réussite /2', 'Appréciation travail', 'Travail /8',
+                'Évaluation finale /8,4', 'Investissement /2,4', 'Appréciation acquisitions', 'Acquisitions /12', 'Note générale /20', 'Motif d\'ajustement', 'Commentaire global', 'Axes d\'amélioration']];
+      fiches.forEach(function (f) {
+        var s = MATRICE.filter(function (x) { return x.stagiaire_id === f.dataset.bilan; })[0] || {}, r = lireFiche(f), c = r.c;
+        var fin = [f.querySelector('[data-bcom]').value, f.querySelector('[data-baxes]').value];
+        l.push([s.nom, s.prenom].concat(c.absent ? ['', '', '', '', '', '', '', '', '', '', ''] :
+          [nombre(c.pts_exos), nombre(c.pts_temps), nombre(c.pts_reussite), r.a8 == null ? '' : APPRECIATIONS[r.a8], r.a8 == null ? '' : nombre(r.n8),
+           nombre(c.pts_eval), r.a8 == null ? '' : nombre(r.calc.inv), r.a12 == null ? '' : APPRECIATIONS[r.a12], r.complet ? nombre(r.n12) : '',
+           r.complet ? nombre(r.n8 + r.n12) : '', r.aj8 != null || r.aj12 != null ? r.motif : ''], fin));
+      });
+      var txt = '\ufeff' + l.map(function (r) { return r.map(function (x) { return '"' + String(x == null ? '' : x).replace(/"/g, '""') + '"'; }).join(';'); }).join('\r\n');
+      var a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([txt], { type: 'text/csv' }));
+      a.download = 'bilan_' + (MATRICE_META.code || 'groupe') + '.csv'; a.click();
     });
   }
   function ligneBilan(b, nom) {
@@ -4380,6 +4567,7 @@ textarea.j-txt{width:100%;margin-top:.3rem;font-size:.86rem;min-height:0;height:
     '<th>Évaluation de fin de journée — mesure des acquisitions techniques /12</th><th>Note générale /20</th>' +
     '<th>Commentaire global</th><th>Axes d\'amélioration</th><th></th></tr>';
   function brancherBilan(zone, apres) {
+    if (BILAN.direction) return brancherFiches(zone, apres);
     function total(tr) {
       var a = parseFloat(String(tr.querySelector('[data-b8]').value).replace(',', '.')), c = parseFloat(String(tr.querySelector('[data-b12]').value).replace(',', '.'));
       tr.querySelector('[data-btot]').innerHTML = '<strong>' + (isNaN(a) || isNaN(c) ? '—' : nombre(a + c)) + '</strong>';
@@ -4432,8 +4620,7 @@ textarea.j-txt{width:100%;margin-top:.3rem;font-size:.86rem;min-height:0;height:
     return chargerBilan().then(function () {
       var lignes = pivoter().lignes.filter(function (l) { return BILAN.parStag[l.id]; });
       $('#detail-synthese').innerHTML =
-        '<p class="muted" style="font-size:.82rem">' + TEXTE_REGLES_BILAN + '</p>' +
-        '<div class="matrice">' + ENTETE_BILAN + lignes.map(function (l) { return ligneBilan(BILAN.parStag[l.id], l.nom + ' ' + l.prenom); }).join('') + '</table></div>' +
+        '<p class="muted" style="font-size:.82rem">' + texteReglesBilan() + '</p>' + htmlBilans(lignes) +
         '<div class="actions"><button class="btn" data-btout>Tout valider</button><button class="btn btn-secondaire" data-bcsv>Exporter en CSV</button></div>';
       brancherBilan($('#detail-synthese'), function (t, g) { alerte('#msg-synthese', t, g); });
     }).catch(function (e) { $('#detail-synthese').innerHTML = '<div class="message err">' + echappe(e.message) + '</div>'; });
@@ -4443,7 +4630,7 @@ textarea.j-txt{width:100%;margin-top:.3rem;font-size:.86rem;min-height:0;height:
     return chargerBilan().then(function () {
       var b = BILAN.parStag[stagId]; if (!b) return;
       var div = document.createElement('div');
-      div.innerHTML = '<h3>Bilan de fin de DA</h3><div class="matrice">' + ENTETE_BILAN + ligneBilan(b, nom) + '</table></div>';
+      div.innerHTML = '<h3>Bilan de fin de DA</h3>' + (BILAN.direction ? ficheBilan(b, nom) : '<div class="matrice">' + ENTETE_BILAN + ligneBilan(b, nom) + '</table></div>');
       $('#detail-synthese').appendChild(div);
       brancherBilan(div, function (t, g) { alerte('#msg-synthese', t, g); });
     }).catch(function (e) { alerte('#msg-synthese', e.message); });
