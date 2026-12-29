@@ -567,6 +567,11 @@ textarea:focus{border-color:var(--prune); outline:none; box-shadow:0 0 0 3px var
     .lien-preambule .btn-lien { font-weight: 500; color: var(--gris-moyen); }
   /* --- Réponses rédigées : compteur et collage désactivé --- */
     .compteur { font-size: .8rem; color: var(--gris-moyen, #8A7A85); margin: .3rem 0 0; text-align: right; }
+    .accents-maj { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; margin: .3rem 0 .5rem;
+                   font-size: .82rem; color: var(--gris-moyen, #8A7A85); }
+    .accents-maj button { font: inherit; font-size: 1rem; font-weight: 600; min-width: 2.2rem; min-height: 2.2rem; cursor: pointer;
+                          color: var(--prune-fonce, #5E1349); background: #fff; border: 1px solid var(--prune, #8C1E70); border-radius: 4px; }
+    .accents-maj button:hover, .accents-maj button:focus-visible { background: var(--prune-clair, #F4E6EE); }
     .compteur.refus { color: var(--alerte, #B3261E); font-weight: 600; }
 
 /* --- Assistant du cours (pilote, 11/11/2026) --- */
@@ -1824,20 +1829,30 @@ textarea:focus{border-color:var(--prune); outline:none; box-shadow:0 0 0 3px var
      rédige au même endroit. Le panneau vit hors de #vue-seance, si bien
      qu'un redessin de la séance ne recharge pas la page du dossier — le
      chronomètre qu'elle porte continue de tourner. */
-  var dossierUrl = null;
+  var dossierUrl = null, dossierEtape = null, montrerDossier = null;
   function retirerDossier() {
     ['dossier', 'btn-dossier'].forEach(function (id) {
       var n = document.getElementById(id); if (n) n.parentNode.removeChild(n);
     });
     document.body.classList.remove('avec-dossier');
-    dossierUrl = null;
+    dossierUrl = null; dossierEtape = null; montrerDossier = null;
   }
   function poserDossier(e) {
     var url = (e && e.type === 'cas_pratique' && e.media_url && estOuverte(e)) ? e.media_url : null;
     if (!url) { retirerDossier(); return; }
-    if (url === dossierUrl) return;
+    /* Même dossier sur l'étape suivante (29/12/2026) : il n'est pas rechargé, mais
+       s'il avait été masqué il se rouvre, pour ne pas passer inaperçu. */
+    if (url === dossierUrl) {
+      if (dossierEtape !== e.id) {
+        dossierEtape = e.id;
+        var autre = document.querySelector('#dossier [data-doc-etape]');
+        if (autre) autre.setAttribute('data-doc-etape', e.id);
+        if (window.innerWidth >= 1100 && montrerDossier) montrerDossier(true);
+      }
+      return;
+    }
     retirerDossier();
-    dossierUrl = url;
+    dossierUrl = url; dossierEtape = e.id;
     var d = document.createElement('aside');
     d.id = 'dossier'; d.className = 'dossier'; d.setAttribute('aria-label', 'Votre dossier');
     d.innerHTML = '<div class="dossier-tete"><strong>Votre dossier</strong><span>' +
@@ -1854,6 +1869,7 @@ textarea:focus{border-color:var(--prune); outline:none; box-shadow:0 0 0 3px var
     }
     document.getElementById('dossier-masquer').addEventListener('click', function () { basculer(false); });
     b.addEventListener('click', function () { basculer(true); });
+    montrerDossier = basculer;
     basculer(window.innerWidth >= 1100);
   }
 
@@ -2057,9 +2073,10 @@ textarea:focus{border-color:var(--prune); outline:none; box-shadow:0 0 0 3px var
       /* Porteur de questions : il se joue ici, corrige par le serveur.
          Sans questions : redaction libre pour un cas, page a consulter
          pour un exercice. */
-      contenu().from('questions').select('id', { count: 'exact', head: true })
-        .eq('etape_id', e.id)
-        .then(function (r) {
+      p.innerHTML = tete + '<div class="chargement">Chargement…</div>';
+      chargerAvecRelance(p, tete, function () {
+        return contenu().from('questions').select('id', { count: 'exact', head: true }).eq('etape_id', e.id);
+      }, function (r) {
           if (r.count > 0) panneauQcm(p, tete, e);
           else if (e.type === 'cas_pratique') panneauCas(p, tete, e);
           else panneauSimple(p, tete, e);
@@ -2941,6 +2958,53 @@ textarea:focus{border-color:var(--prune); outline:none; box-shadow:0 0 0 3px var
     return e._ouverture;
   }
 
+  /* Chargement avec relance (29/12/2026) : sur certains postes, une demande reste
+     coincée avant d'atteindre le serveur et la page attendait sans fin. Sans
+     réponse au bout de quelques secondes, ou en cas d'erreur, la demande est
+     relancée ; la première bonne réponse est retenue. Après trois essais, un
+     message et un bouton « Réessayer » s'affichent — une réponse tardive est
+     encore acceptée. Rien n'est fait si le stagiaire a changé d'étape. */
+  var RELANCES_MS = [6000, 6000, 8000];
+  function chargerAvecRelance(p, tete, appel, suite) {
+    var jeton = p._charge = {}, fini = false, essai = 0;
+    function actif() { return !fini && p._charge === jeton && document.body.contains(p); }
+    function lancer() {
+      if (!actif()) return;
+      var n = essai++, passe = false, minuteur;
+      function echec() {
+        if (passe) return;
+        passe = true; clearTimeout(minuteur);
+        if (!actif()) return;
+        if (n + 1 < RELANCES_MS.length) {
+          var z = p.querySelector('.chargement');
+          if (z) z.textContent = 'Le chargement est plus long que prévu : nouvel essai en cours…';
+          lancer();
+        } else abandonner();
+      }
+      minuteur = setTimeout(echec, RELANCES_MS[n]);
+      var retour;
+      try { retour = Promise.resolve(appel()); } catch (x) { retour = Promise.reject(x); }
+      retour.then(function (r) {
+        if (!r || r.error) { setTimeout(echec, 1000); return; }
+        clearTimeout(minuteur); passe = true;
+        if (!actif()) return;
+        fini = true;
+        suite(r);
+      }, function () { setTimeout(echec, 1000); });
+    }
+    function abandonner() {
+      p.innerHTML = tete + '<div class="message" role="alert"><p><strong>Le chargement n\'a pas abouti.</strong></p>' +
+        '<p>Cliquez sur « Réessayer ». Inutile de vous déconnecter : vos étapes validées sont enregistrées. ' +
+        'Si le problème revient, essayez un autre navigateur ou une autre connexion internet.</p></div>' +
+        '<div class="actions"><button class="btn" type="button" id="reessayer">Réessayer</button></div>';
+      p.querySelector('#reessayer').addEventListener('click', function () {
+        p.innerHTML = tete + '<div class="chargement">Nouvel essai…</div>';
+        chargerAvecRelance(p, tete, appel, suite);
+      });
+    }
+    lancer();
+  }
+
   /* --- Questionnaire --- */
   function panneauQcm(p, tete, e) {
     if (estValidee(e.id)) {
@@ -2988,10 +3052,11 @@ textarea:focus{border-color:var(--prune); outline:none; box-shadow:0 0 0 3px var
       return contenu().from('questions').select('id,ref,ordre,type,enonce,propositions,points,groupe,consigne')
         .eq('etape_id', e.id).order('ordre', { ascending: true });
     };
-    Promise.resolve(contenu().rpc('questions_seance', { p_session_id: etat.seance.id, p_etape_id: e.id }))
-      .then(function (r) { return (r && !r.error && r.data) ? r : lireQuestions(); },
-            function () { return lireQuestions(); })
-      .then(function (r) {
+    chargerAvecRelance(p, tete, function () {
+      return Promise.resolve(contenu().rpc('questions_seance', { p_session_id: etat.seance.id, p_etape_id: e.id }))
+        .then(function (r) { return (r && !r.error && r.data) ? r : lireQuestions(); },
+              function () { return lireQuestions(); });
+    }, function (r) {
         var qs = r.data || [];
         if (!qs.length) { p.innerHTML = tete + '<p class="muted">Aucune question dans cette étape.</p>'; return; }
 
@@ -3067,6 +3132,7 @@ textarea:focus{border-color:var(--prune); outline:none; box-shadow:0 0 0 3px var
         brancherLettres(p);
         brancherPlans(p);
         brancherFormules(p);
+        poserAccents(p);
         demarrerChrono(p, e);
         brancherOrdre(p);
         brancherAppariement(p);
@@ -4010,6 +4076,7 @@ textarea:focus{border-color:var(--prune); outline:none; box-shadow:0 0 0 3px var
       '<div class="actions"><button class="btn" id="envoyer-cas">Envoyer mon travail</button>' +
       '<span class="muted" style="font-size:.85rem">Un seul envoi est possible.</span></div>';
     initCompteurs(p);
+    poserAccents(p);
     suivreBrouillon(p, e, [], $('#envoyer-cas'));
     var suivi = demarrerSuivi(p);
     $('#envoyer-cas').addEventListener('click', function () {
@@ -4077,6 +4144,41 @@ textarea:focus{border-color:var(--prune); outline:none; box-shadow:0 0 0 3px var
         if (r.hauteur_zone && !t.classList.contains('dlg-valeur')) t.style.minHeight = (+r.hauteur_zone) + 'rem';
         majCompteur(t);
       }
+    });
+  }
+  /* Majuscules accentuées (29/12/2026) : quatre boutons au-dessus des zones à
+     rédiger. Le raccourci Windows Alt + 0192 demande un pavé numérique, absent
+     de beaucoup de portables. Le caractère s'insère à l'endroit du curseur. */
+  var CHAMP_TEXTE = 'textarea:not([hidden]):not([disabled]), input[type="text"]:not([inputmode="decimal"]):not([disabled])';
+  function poserAccents(p) {
+    var blocs = Array.prototype.slice.call(p.querySelectorAll('.question'));
+    if (!blocs.length) blocs = [p];
+    blocs.forEach(function (b) {
+      var premier = b.querySelector(CHAMP_TEXTE), dernier = null;
+      if (!premier) return;
+      var barre = document.createElement('div');
+      barre.className = 'accents-maj'; barre.setAttribute('role', 'group');
+      barre.setAttribute('aria-label', 'Insérer une majuscule accentuée');
+      barre.innerHTML = '<span>Majuscules accentuées :</span>' + ['À', 'É', 'È', 'Ç'].map(function (c) {
+        return '<button type="button" data-car="' + c + '" aria-label="Insérer ' + c + ' majuscule">' + c + '</button>';
+      }).join('');
+      var enonce = b.querySelector('.question-enonce');
+      if (enonce && !enonce.contains(premier)) enonce.insertAdjacentElement('afterend', barre);
+      else if (b === p) premier.parentNode.insertBefore(barre, premier);
+      else b.insertBefore(barre, b.firstChild.nextSibling);
+      b.addEventListener('focusin', function (ev) { if (ev.target.matches(CHAMP_TEXTE)) dernier = ev.target; });
+      barre.addEventListener('mousedown', function (ev) { if (ev.target.closest('button')) ev.preventDefault(); });
+      barre.addEventListener('click', function (ev) {
+        var bt = ev.target.closest('button'); if (!bt) return;
+        var t = dernier && b.contains(dernier) && !dernier.disabled ? dernier : b.querySelector(CHAMP_TEXTE);
+        if (!t) return;
+        var neuf = t !== dernier;
+        t.focus();
+        var d = neuf ? t.value.length : t.selectionStart, f = neuf ? d : t.selectionEnd;
+        if (t.maxLength > 0 && t.value.length - (f - d) >= t.maxLength) return;
+        t.setRangeText(bt.getAttribute('data-car'), d, f, 'end');
+        t.dispatchEvent(new Event('input', { bubbles: true }));
+      });
     });
   }
   function zoneReponse(n) {
