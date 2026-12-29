@@ -1357,7 +1357,12 @@ textarea.j-txt{width:100%;margin-top:.3rem;font-size:.86rem;min-height:0;height:
     if (d.echanges) t.push(d.echanges + ' échanges');
     return t.join(', ');
   }
-  function tableauJeux(rows) {
+  /* 29/12/2026 : les parties ne sont enregistrées que depuis le 28/12/2026 au
+     soir ; pour les séances antérieures, une explication remplace le tableau. */
+  function tableauJeux(rows, fin) {
+    if (rows.length && fin && String(fin).slice(0, 10) <= '2026-12-28' && !rows.some(function (r) { return r.parties; }))
+      return '<div class="message"><strong>Pas de scores pour cette séance.</strong> Les scores des jeux ne sont enregistrés que depuis le 28 décembre 2026 au soir, après cette séance. ' +
+        'Les stagiaires ont pu jouer normalement : ce n\'est ni une erreur de leur part, ni une panne. Vous n\'avez rien à faire, et les notes ne changent pas.</div>';
     if (!rows.length) return '<p class="muted">Aucun jeu ou aucun stagiaire pour cette séance.</p>';
     var jeux = [], stags = [], parJ = {}, parS = {};
     rows.forEach(function (r) {
@@ -1366,13 +1371,15 @@ textarea.j-txt{width:100%;margin-top:.3rem;font-size:.86rem;min-height:0;height:
       parS[r.stagiaire_id].c[r.etape_id] = r;
     });
     jeux.sort(function (x, y) { return x.rang - y.rang; });
-    return '<p class="muted">Dernier score de chaque stagiaire. Entraînement seulement : rien n\'entre dans les notes.</p>' +
+    return '<p class="muted">Pour chaque jeu : le dernier score du stagiaire, son nombre de parties, son meilleur score s\'il a rejoué, et le temps passé. ' +
+      'Ces scores n\'entrent pas dans les notes. Ils vous aident à voir qui s\'est entraîné et où un stagiaire a eu du mal ; vous pouvez en tenir compte dans votre appréciation « travail et implication ».<br>' +
+      '« — » : étape pas encore validée. « Validé sans partie terminée » : le stagiaire est passé à la suite sans finir de partie, ce qui est possible 10 minutes après l\'ouverture du jeu.</p>' +
       '<div class="matrice"><table><tr><th>Stagiaire</th>' + jeux.map(function (x) {
         return '<th>' + echappe(String(x.etape_titre).replace(/^(Jeu|Escape game)\s*—\s*/, '')) + '</th>'; }).join('') + '</tr>' +
       stags.map(function (s) {
         return '<tr><td>' + echappe(s.nom) + '</td>' + jeux.map(function (x) {
           var r = s.c[x.etape_id];
-          if (!r || !r.parties) return '<td>' + (r && r.validee ? '<span class="etat attention">validé, aucune partie enregistrée</span>' : '—') + '</td>';
+          if (!r || !r.parties) return '<td>' + (r && r.validee ? '<span class="etat attention">validé sans partie terminée</span>' : '—') + '</td>';
           var pr = precisionsJeu(r.dernier_detail);
           return '<td><strong>' + nombre(r.dernier) + ' / ' + nombre(r.total) + '</strong><br><span class="muted">' +
             r.parties + ' partie' + (r.parties > 1 ? 's' : '') + (r.parties > 1 ? ' · meilleur ' + nombre(r.meilleur) : '') +
@@ -1380,7 +1387,10 @@ textarea.j-txt{width:100%;margin-top:.3rem;font-size:.86rem;min-height:0;height:
         }).join('') + '</tr>';
       }).join('') + '</table></div>';
   }
-  function chargerJeux(id) { return appeler('lms', 'jeux_de_la_seance', { p_session_id: id }).then(function (d) { return tableauJeux(d || []); }); }
+  function chargerJeux(id) { 
+    var s = (J.seance && J.seance.id === id ? J.seance : SEANCES.filter(function (x) { return x.id === id; })[0]) || {};
+    return appeler('lms', 'jeux_de_la_seance', { p_session_id: id }).then(function (d) { return tableauJeux(d || [], s.date_fin || s.date_debut); });
+  }
   function ouvrirJeux(id) {
     var s = SEANCES.filter(function (x) { return x.id === id; })[0] || {};
     var d = document.createElement('dialog');
