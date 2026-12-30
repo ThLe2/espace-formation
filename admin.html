@@ -5158,6 +5158,24 @@ textarea.j-txt{width:100%;margin-top:.3rem;font-size:.86rem;min-height:0;height:
       });
     }).catch(function (e) { zone.innerHTML = '<div class="message err">' + echappe(e.message) + '</div>'; });
   }
+  /* Calendrier par stagiaire (30/12/2026) : dates de mise à disposition du Socle et de l'approfondissement. */
+  function smCalendrier(d) {
+    var parties = [{ cle: /^Socle/, nom: 'MOOC Socle' }, { cle: /^Appro/, nom: 'MOOC d\'approfondissement' }, { cle: null, nom: 'Autres MOOC' }];
+    var de = function (l) { var n = smNomMooc(l.mooc); return /^Socle/.test(n) ? 0 : /^Appro/.test(n) ? 1 : 2; };
+    var p = smPivot(d), pres = [0, 1, 2].filter(function (i) { return d.lignes.some(function (l) { return de(l) === i; }); });
+    return { parties: pres.map(function (i) {
+        return { nom: parties[i].nom, moocs: p.moocs.filter(function (m) { return d.lignes.some(function (l) { return l.da_id === m.id && de(l) === i; }); })
+          .map(function (m) { return m.nom.replace(/^(Socle|Appro)\s+—\s+/, ''); }) }; }),
+      lignes: p.stags.map(function (s) {
+        return { nom: s.nom, periodes: pres.map(function (i) {
+          var vus = {}, t = [];
+          p.moocs.forEach(function (m) { var l = s.c[m.id]; if (!l || de(l) !== i) return;
+            var k = 'du ' + dateCourte(l.debut) + ' au ' + dateCourte(l.fin); if (!vus[k]) { vus[k] = []; t.push(k); } vus[k].push(m.nom.replace(/^(Socle|Appro)\s+—\s+/, '').split(' : ')[0]); });
+          /* Dates différentes au sein d'une partie : on précise les MOOC concernés. */
+          return t.length ? t.map(function (k) { return t.length > 1 ? vus[k].join(', ') + ' : ' + k : k; }).join('\n') : 'Non concerné';
+        }) };
+      }) };
+  }
   function smFichier(d, ext) { return 'Suivi_MOOC_' + d.groupe.code.replace(/[^A-Za-z0-9_-]+/g, '_') + '_' + aujourdhui() + '.' + ext; }
   function smPdf(d) {
     return chargerScript('vendor/jspdf.umd.min.js').then(function () { return chargerScript('vendor/jspdf.plugin.autotable.min.js'); }).then(function () {
@@ -5179,7 +5197,23 @@ textarea.j-txt{width:100%;margin-top:.3rem;font-size:.86rem;min-height:0;height:
           didParseCell: couleur });
         return doc.lastAutoTable.finalY;
       }
-      var y = table('Avancement (étapes validées sur étapes prévues)', 46, p.stags.map(function (s) {
+      var cal = smCalendrier(d);
+      doc.setFont('helvetica', 'bold'); doc.setFontSize(11.5); doc.setTextColor.apply(doc, PRUNE); doc.text('Dates de mise à disposition par stagiaire', M, 46);
+      doc.autoTable({ startY: 49, theme: 'grid', margin: { left: M, right: M, bottom: 16, top: 14 }, rowPageBreak: 'avoid',
+        styles: { font: 'helvetica', fontSize: 9, cellPadding: 1.6, textColor: GRIS, lineColor: [232, 220, 229], lineWidth: 0.2, halign: 'center', valign: 'middle' },
+        headStyles: { fillColor: PRUNE, textColor: 255, fontStyle: 'bold' }, alternateRowStyles: { fillColor: [250, 246, 248] },
+        columnStyles: { 0: { halign: 'left', fontStyle: 'bold', cellWidth: 75 } },
+        head: [['Stagiaire'].concat(cal.parties.map(function (q) { return pdfTexte(q.nom + ' (' + q.moocs.length + ' MOOC)'); }))],
+        body: cal.lignes.map(function (l) { return [pdfTexte(l.nom)].concat(l.periodes.map(function (t) { return pdfTexte(t); })); }),
+        didParseCell: function (x) { if (x.section === 'body' && x.cell.raw === 'Non concerné') x.cell.styles.textColor = [138, 122, 133]; } });
+      var yc = doc.lastAutoTable.finalY + 6, txt = [];
+      doc.setFont('helvetica', 'normal'); doc.setFontSize(8.5); doc.setTextColor.apply(doc, GRIS);
+      cal.parties.forEach(function (q) { txt = txt.concat(doc.splitTextToSize(pdfTexte(q.nom + ' : ' + q.moocs.map(function (m) { return m.replace(' : ', ' - '); }).join(' ; ') + '.'), 273)); });
+      txt.push(pdfTexte('L\'accès se ferme le dernier jour de la période, en fin de journée.'));
+      if (yc + txt.length * 4 > 194) { doc.addPage(); yc = 16; }
+      doc.text(txt, M, yc);
+      doc.addPage();
+      var y = table('Avancement (étapes validées sur étapes prévues)', 16, p.stags.map(function (s) {
         var b = smBilanStag(s);
         return [pdfTexte(s.nom)].concat(p.moocs.map(function (m) {
           var l = s.c[m.id]; if (!l) return 'Non concerné';
@@ -5224,7 +5258,11 @@ textarea.j-txt{width:100%;margin-top:.3rem;font-size:.86rem;min-height:0;height:
       d.lignes.forEach(function (l) { l.notes.forEach(function (n) {
         if (n.remise) detail.push([smNom(l), smNomMooc(l.mooc), n.titre, n.final ? 'QCM final' : 'Exercice', arr(n.note20 == null ? null : Number(n.note20)), smJour(n.remise)]);
       }); });
+      var cal = smCalendrier(d);
       return smClasseur([
+        { nom: 'Calendrier', entete: entete, largeurs: [32].concat(cal.parties.map(function () { return 38; })),
+          cols: ['Stagiaire'].concat(cal.parties.map(function (q) { return q.nom + ' (' + q.moocs.length + ' MOOC)'; })),
+          lignes: cal.lignes.map(function (l) { return [l.nom].concat(l.periodes); }) },
         { nom: 'Suivi', entete: entete, largeurs: [30, 52, 12, 12, 15, 11, 11, 13, 13, 16, 15, 16], lignes: synth,
           cols: ['Stagiaire', 'MOOC', 'Début', 'Fin', 'État', 'Étapes faites', 'Étapes prévues', 'Avancement', 'QCM final /20', 'Seuil du QCM', 'Exercices /20', 'Dernière activité'] },
         { nom: 'Détail des notes', entete: entete, largeurs: [30, 52, 70, 13, 11, 14], lignes: detail,
