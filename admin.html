@@ -283,6 +283,12 @@ textarea.j-txt{width:100%;margin-top:.3rem;font-size:.86rem;min-height:0;height:
 .j-rendu{padding-top:.8rem;padding-bottom:.8rem}
 .j-global{border-color:var(--prune)}
 .j-lecture{background:#FAF6F8}.j-lecture .redac-txt{white-space:pre-wrap}
+/* Suivi des MOOC sans note /8 et /12 (30/12/2026) */
+.sm-table td{vertical-align:top;font-size:.84rem;min-width:7.5rem}
+.sm-table td:first-child{min-width:10rem;font-size:.88rem}
+.sm-barre{display:block;height:.45rem;background:#F4E6EE;border-radius:5px;overflow:hidden;margin:.3rem 0}
+.sm-barre i{display:block;height:100%;background:var(--prune)}
+.sm-table small{display:block;color:var(--gris-moyen)}
 </style>
 </head>
 <body>
@@ -529,6 +535,13 @@ textarea.j-txt{width:100%;margin-top:.3rem;font-size:.86rem;min-height:0;height:
       </div>
     </section>
     <section id="vue-resultats" hidden>
+      <div class="carte" id="carte-suivi-mooc" hidden>
+        <h2>Suivi des MOOC</h2>
+        <p class="sub">Avancement et notes par stagiaire, pour les groupes suivis sans note /8 et /12.
+          Le PDF et l'Excel sont prêts à être transmis au client.</p>
+        <div class="grille"><div><label for="sm-groupe">Groupe</label><select id="sm-groupe"></select></div></div>
+        <div id="sm-contenu" style="margin-top:.8rem"></div>
+      </div>
       <div class="sous-onglets" id="r-periode">
         <button data-periode="passees" class="actif">Séances passées</button>
         <button data-periode="en_cours">Séance en cours</button>
@@ -1121,6 +1134,7 @@ textarea.j-txt{width:100%;margin-top:.3rem;font-size:.86rem;min-height:0;height:
     });
     $('#btn-export-matrice').addEventListener('click', exporterMatrice);
     $('#btn-export-pdf').addEventListener('click', exporterPdf);
+    $('#sm-groupe').addEventListener('change', smOuvrir);
     $('#btn-bilan-da').addEventListener('click', function () { ouvrirBilanGroupe(); $('#carte-synthese').scrollIntoView({ behavior: 'smooth' }); });
     $('#btn-fermer-synthese').addEventListener('click', function () { $('#carte-synthese').hidden = true; });
     $('#btn-fermer-matrice').addEventListener('click', function () {
@@ -1263,9 +1277,10 @@ textarea.j-txt{width:100%;margin-top:.3rem;font-size:.86rem;min-height:0;height:
       b.classList.toggle('actif', b.dataset.jetape === J.etape);
     });
     $('#j-b-corriger').textContent = '2. À corriger' + (reste ? ' · ' + reste : ' ✓');
-    $('#j-b-bilan').textContent = '3. Bilan /8 et /12' + (reste ? ' 🔒' : '');
+    $('#j-b-bilan').textContent = jSansNote() ? '3. Suivi des MOOC' : '3. Bilan /8 et /12' + (reste ? ' 🔒' : '');
     if (J.etape === 'suivi') jSuivi();
     else if (J.etape === 'corriger') jCorriger(doutes);
+    else if (jSansNote()) smAfficher($('#j-contenu'), groupeParCode(jCodeGroupe()).id);
     else jBilan(reste);
   }
 
@@ -1275,6 +1290,7 @@ textarea.j-txt{width:100%;margin-top:.3rem;font-size:.86rem;min-height:0;height:
      stagiaires sortis du groupe n'apparaissent pas. */
   function jSuivi() {
     var s = J.seance, z = $('#j-contenu');
+    var sansNote = jSansNote();
     var lignes = MATRICE.length ? pivoter().lignes.filter(function (l) { return !l.sorti; }) : [];
     var cols = MATRICE.length ? pivoter().cols : [];
     var duJour = s.date_debut <= aujourdhui() && (s.date_fin || s.date_debut) >= aujourdhui();
@@ -1283,8 +1299,10 @@ textarea.j-txt{width:100%;margin-top:.3rem;font-size:.86rem;min-height:0;height:
       if (!lignes.length) { z.innerHTML = '<p class="muted">Aucun stagiaire ni aucune copie pour cette séance pour le moment.</p>'; return; }
       var parNom = {};
       (live || []).forEach(function (x) { parNom[String(x.nom) + ' ' + String(x.prenom)] = x; });
+      /* Séance réservée à certains inscrits : seuls les stagiaires affectés figurent au suivi. */
+      if (sansNote && live) lignes = lignes.filter(function (l) { return parNom[l.nom + ' ' + l.prenom]; });
       var h = '<table><tr><th>Stagiaire</th>' + (live ? '<th>Arrivée</th><th>Étapes</th><th>État</th>' : '') +
-              '<th>Copies notées remises</th><th>/8</th><th>/12</th><th>/20</th><th>Points relevés</th></tr>';
+              '<th>Copies notées remises</th>' + (sansNote ? '' : '<th>/8</th><th>/12</th><th>/20</th><th>Points relevés</th>') + '</tr>';
       lignes.forEach(function (l) {
         var cel = cols.map(function (c) { return l.cellules[c.id]; }).filter(function (x) { return x && x.tentative; });
         var x = parNom[l.nom + ' ' + l.prenom];
@@ -1299,7 +1317,7 @@ textarea.j-txt{width:100%;margin-top:.3rem;font-size:.86rem;min-height:0;height:
           (live ? '<td>' + echappe(x && x.arrivee || '—') + '</td><td>' + (x ? (x.etapes_faites || 0) + ' / ' + (x.etapes_total || 0) : '—') + '</td>' +
                   '<td>' + (x ? '<span class="etat ' + (CLASSE_ETAT[x.etat] || 'neutre') + '">' + echappe(x.etat) + '</span>' : '—') + '</td>' : '') +
           '<td>' + cel.length + ' / ' + cols.length + '</td>' +
-          (absent ? '<td colspan="3"><span class="etat alerte">absent</span></td><td></td>' :
+          (sansNote ? '' : absent ? '<td colspan="3"><span class="etat alerte">absent</span></td><td></td>' :
             '<td class="j-apercu">' + (n8 == null ? '—' : nombre(n8)) + '</td><td class="j-apercu">' + (n12 == null ? '—' : nombre(n12)) + '</td>' +
             '<td class="j-apercu"><strong>' + (tot == null ? '—' : nombre(tot)) + '</strong></td>' +
             '<td style="font-size:.8rem;color:var(--gris-moyen)">' + (aSaisir ? '<span class="etat attention" style="font-size:.7rem">appréciation à saisir</span> ' : '') + echappe(faits) + '</td>') + '</tr>';
@@ -1319,8 +1337,8 @@ textarea.j-txt{width:100%;margin-top:.3rem;font-size:.86rem;min-height:0;height:
         '<p class="muted">' + (duJour ? 'Séance du jour, suivi en direct. ' : '') +
         'Les copies sont les étapes notées du module ; les questionnaires d\'avis et les exercices non notés n\'y figurent pas.</p>' + h;
     }
-    var pLive = duJour ? lire('lms', 'v_suivi_jour?select=*&session_id=eq.' + s.id).catch(function () { return null; }) : Promise.resolve(null);
-    var pBil = MATRICE.length ? chargerBilan().catch(function () { return null; }) : Promise.resolve(null);
+    var pLive = duJour || sansNote ? lire('lms', 'v_suivi_jour?select=*&session_id=eq.' + s.id).catch(function () { return null; }) : Promise.resolve(null);
+    var pBil = MATRICE.length && !sansNote ? chargerBilan().catch(function () { return null; }) : Promise.resolve(null);
     z.innerHTML = '<p class="muted">Calcul de l\'aperçu…</p>';
     Promise.all([pLive, pBil]).then(function (r) {
       dessiner(r[0], r[1]);
@@ -1731,6 +1749,12 @@ textarea.j-txt{width:100%;margin-top:.3rem;font-size:.86rem;min-height:0;height:
     });
   }
 
+  /* Groupes suivis sans note /8 et /12 (30/12/2026) : lms.groupes.suivi_mooc. */
+  function groupeParCode(code) { return GROUPES.filter(function (g) { return g.code_analytique === code; })[0] || null; }
+  function jCodeGroupe() { return String(J.seance && J.seance.groupes || '').split(',')[0].trim(); }
+  function jSansNote() { var g = groupeParCode(jCodeGroupe()); return !!(g && g.suivi_mooc); }
+  function sansNoteId(id) { return GROUPES.some(function (g) { return g.id === id && g.suivi_mooc; }); }
+
   /* ---- 3. Bilan : seulement quand tout est revu ---- */
   function jBilan(reste) {
     var z = $('#j-contenu');
@@ -1775,7 +1799,7 @@ textarea.j-txt{width:100%;margin-top:.3rem;font-size:.86rem;min-height:0;height:
     if (nom === 'seances') chargerSeances();
     if (nom === 'groupes') dessinerGroupes();
     if (nom === 'stagiaires') chargerStagiaires();
-    if (nom === 'resultats') chargerResultats();
+    if (nom === 'resultats') { chargerResultats(); smOuvrir(); }
     if (nom === 'copies') chargerCopies();
     if (nom === 'personnel') chargerPersonnel();
     if (nom === 'modules') { chargerModules(); ceInit(); }
@@ -1791,7 +1815,7 @@ textarea.j-txt{width:100%;margin-top:.3rem;font-size:.86rem;min-height:0;height:
   function chargerReferences() {
     return Promise.all([
       lire('contenu', 'das?select=code,libelle&order=libelle'),
-      lire('lms', 'groupes?select=id,code_analytique,libelle,date_debut,date_fin,est_test&order=date_debut.desc'),
+      lire('lms', 'groupes?select=id,code_analytique,libelle,date_debut,date_fin,est_test,suivi_mooc&order=date_debut.desc'),
       lire('lms', 'inscriptions?select=groupe_id,stagiaire_id,periode,motif_sortie,sortie_le'),
       lire('lms', 'formateurs?select=id,nom,prenom,email,role,actif&order=nom')
     ]).then(function (r) {
@@ -2680,17 +2704,30 @@ textarea.j-txt{width:100%;margin-top:.3rem;font-size:.86rem;min-height:0;height:
     var test = $('#bas-groupes-test').checked;
     var vus = GROUPES.filter(function (g) { return test || !g.est_test; });
     if (!vus.length) { $('#liste-groupes').innerHTML = '<p class="muted">Aucun groupe.</p>'; return; }
-    var h = '<table><tr><th>Code</th><th>Libellé</th><th>Période</th><th>Inscrits</th><th></th></tr>';
+    var h = '<table><tr><th>Code</th><th>Libellé</th><th>Période</th><th>Inscrits</th><th>Suivi</th><th></th></tr>';
     vus.forEach(function (g) {
       h += '<tr class="' + (g.est_test ? 'test' : '') + '">' +
            '<td>' + echappe(g.code_analytique) + (g.est_test ? '<span class="etiquette">test</span>' : '') + '</td>' +
            '<td>' + echappe(g.libelle) + '</td>' +
            '<td>' + echappe(dateCourte(g.date_debut)) + ' → ' + echappe(dateCourte(g.date_fin)) + '</td>' +
            '<td>' + effectif(g.id) + '</td>' +
+           '<td><select data-suivi="' + g.id + '" aria-label="Suivi du groupe ' + echappe(g.code_analytique) + '" style="width:auto">' +
+             '<option value="">Notes /8 et /12</option><option value="1"' + (g.suivi_mooc ? ' selected' : '') + '>MOOC, sans note /8 et /12</option></select></td>' +
            '<td><button class="btn-mini" data-voir="' + echappe(g.code_analytique) + '">Voir les inscrits</button></td>' +
            '</tr>';
     });
-    $('#liste-groupes').innerHTML = h + '</table>';
+    $('#liste-groupes').innerHTML = h + '</table><div id="msg-suivi-groupe"></div>';
+    Array.prototype.forEach.call($('#liste-groupes').querySelectorAll('[data-suivi]'), function (x) {
+      x.addEventListener('change', function () {
+        var g = GROUPES.filter(function (y) { return y.id === +x.dataset.suivi; })[0], actif = x.value === '1';
+        x.disabled = true;
+        appeler('lms', 'regler_suivi_mooc', { p_groupe: g.id, p_actif: actif }).then(function () {
+          g.suivi_mooc = actif;
+          alerte('#msg-suivi-groupe', 'Suivi enregistré pour ' + g.code_analytique + '.', 'ok');
+        }).catch(function (e) { x.value = g.suivi_mooc ? '1' : ''; alerte('#msg-suivi-groupe', e.message); })
+          .then(function () { x.disabled = false; });
+      });
+    });
     Array.prototype.forEach.call($('#liste-groupes').querySelectorAll('[data-voir]'), function (b) {
       b.addEventListener('click', function () {
         $('#s-groupe').value = this.dataset.voir;
@@ -3548,6 +3585,7 @@ textarea.j-txt{width:100%;margin-top:.3rem;font-size:.86rem;min-height:0;height:
 
   function ouvrirMatrice(groupeId, daId) {
     $('#carte-matrice').hidden = false;
+    $('#btn-bilan-da').hidden = sansNoteId(groupeId);
     chargerSatisfaction(groupeId, daId);
     $('#detail-matrice').innerHTML = '<p class="muted">Chargement\u2026</p>';
     lire('eval', 'v_notes_etape?select=*&groupe_id=eq.' + groupeId +
@@ -4637,6 +4675,7 @@ textarea.j-txt{width:100%;margin-top:.3rem;font-size:.86rem;min-height:0;height:
   }
   /* Bloc bilan ajouté en fin de fiche stagiaire. */
   function bilanFiche(stagId, nom) {
+    if (MATRICE.length && sansNoteId(MATRICE[0].groupe_id)) return Promise.resolve();
     return chargerBilan().then(function () {
       var b = BILAN.parStag[stagId]; if (!b) return;
       var div = document.createElement('div');
@@ -5025,6 +5064,219 @@ textarea.j-txt{width:100%;margin-top:.3rem;font-size:.86rem;min-height:0;height:
       return { blob: doc.output('blob'), nom: 'Resultats_examen_IOBSP_' + exFichierGroupe() + '.pdf' };
     });
   }
+  /* =====================================================================
+   * Suivi des MOOC (30/12/2026) : avancement et notes par stagiaire, sans
+   * note /8 ni /12. Données : eval.suivi_mooc(p_groupe), limitées aux MOOC
+   * auxquels chaque stagiaire est affecté. Exports PDF et Excel pour le client.
+   * ===================================================================== */
+  function smOuvrir() {
+    var liste = GROUPES.filter(function (g) { return g.suivi_mooc; });
+    $('#carte-suivi-mooc').hidden = !liste.length;
+    if (!liste.length) return;
+    var sel = $('#sm-groupe'), avant = sel.value;
+    sel.innerHTML = liste.map(function (g) {
+      return '<option value="' + g.id + '">' + echappe(g.libelle + ' (' + g.code_analytique + ')') + '</option>'; }).join('');
+    if (liste.some(function (g) { return String(g.id) === avant; })) sel.value = avant;
+    smAfficher($('#sm-contenu'), +sel.value);
+  }
+  function smNomMooc(t) { return String(t).replace(/^Recouvrement\s+/, ''); }
+  function smNom(l) { return l.nom + ' ' + l.prenom + (l.sortie_le ? ' (sorti)' : ''); }
+  function smPct(l) { return l.total ? Math.min(100, Math.floor(100 * l.faites / l.total)) : 0; }
+  function smEtat(l) {
+    var auj = aujourdhui();
+    if (l.total && l.faites >= l.total) return ['Terminé', 'ok'];
+    if (l.debut > auj) return ['À venir', 'neutre'];
+    if (l.fin < auj) return [l.commence ? 'Inachevé' : 'Non commencé', 'alerte'];
+    return l.commence ? ['En cours', 'attention'] : ['Pas commencé', 'neutre'];
+  }
+  /* QCM final d'un côté ; exercices de l'autre, moyenne pondérée au barème. */
+  function smNotes(l) {
+    var f = l.notes.filter(function (n) { return n.final && n.note20 != null; })[0] || null, s = 0, b = 0, nb = 0;
+    var ex = l.notes.filter(function (n) { return !n.final; });
+    ex.forEach(function (n) { if (n.note20 != null) { s += Number(n.score); b += Number(n.bareme); nb++; } });
+    return { qcm: f ? Number(f.note20) : null, acquis: f ? Number(f.pct) >= Number(f.seuil || 0) : null, seuil: f && f.seuil,
+             exos: b ? 20 * s / b : null, nbExos: nb, totExos: ex.length };
+  }
+  function smN(x) { return x == null ? '—' : String(Math.round(x * 10) / 10).replace('.', ','); }
+  function smJour(iso) { return iso ? new Date(iso).toLocaleDateString('fr-FR', { timeZone: 'Europe/Paris' }) : '—'; }
+  function smDuree(s) { var m = Math.round(s / 60); return m < 60 ? m + ' min' : Math.floor(m / 60) + ' h ' + String(m % 60).padStart(2, '0'); }
+  function smPivot(d) {
+    var moocs = [], vus = {}, stags = [], parS = {};
+    d.lignes.forEach(function (l) {
+      if (!vus[l.da_id]) { vus[l.da_id] = true; moocs.push({ id: l.da_id, nom: smNomMooc(l.mooc) }); }
+      if (!parS[l.stagiaire_id]) { parS[l.stagiaire_id] = { nom: smNom(l), c: {} }; stags.push(parS[l.stagiaire_id]); }
+      parS[l.stagiaire_id].c[l.da_id] = l;
+    });
+    moocs.sort(function (a, b2) { return (/^Socle/.test(b2.nom) - /^Socle/.test(a.nom)) || a.nom.localeCompare(b2.nom); });
+    return { moocs: moocs, stags: stags };
+  }
+  function smBilanStag(s) {
+    var k = Object.keys(s.c), q = k.map(function (i) { return smNotes(s.c[i]).qcm; }).filter(function (n) { return n != null; });
+    return { termines: k.filter(function (i) { return smEtat(s.c[i])[0] === 'Terminé'; }).length, total: k.length,
+             moyenne: q.length ? q.reduce(function (a, b2) { return a + b2; }, 0) / q.length : null };
+  }
+  function smAfficher(zone, groupeId) {
+    zone.innerHTML = '<p class="muted">Chargement…</p>';
+    var jeton2 = zone.smDemande = {};
+    appeler('eval', 'suivi_mooc', { p_groupe: groupeId }).then(function (d) {
+      if (zone.smDemande !== jeton2) return;
+      if (zone.id === 'j-contenu' && J.etape !== 'bilan') return;
+      if (!d.lignes.length) { zone.innerHTML = '<p class="muted">Aucun MOOC programmé pour ce groupe.</p>'; return; }
+      var p = smPivot(d);
+      var h = '<div class="matrice"><table class="sm-table"><tr><th>Stagiaire</th><th>Ensemble</th>' +
+        p.moocs.map(function (m) { return '<th>' + echappe(m.nom) + '</th>'; }).join('') + '</tr>';
+      p.stags.forEach(function (s) {
+        var b = smBilanStag(s);
+        h += '<tr><td><strong>' + echappe(s.nom) + '</strong></td><td>' + b.termines + ' / ' + b.total + ' terminé' + (b.termines > 1 ? 's' : '') +
+          '<small>Moyenne des QCM : ' + smN(b.moyenne) + (b.moyenne == null ? '' : ' / 20') + '</small></td>';
+        p.moocs.forEach(function (m) {
+          var l = s.c[m.id]; if (!l) { h += '<td class="muted">Non concerné</td>'; return; }
+          var e = smEtat(l), n = smNotes(l);
+          h += '<td><span class="etat ' + e[1] + '">' + e[0] + '</span>' +
+            '<span class="sm-barre"><i style="width:' + smPct(l) + '%"></i></span>' + l.faites + ' / ' + l.total + ' étapes' +
+            (n.qcm == null ? '' : '<br><strong>QCM final ' + smN(n.qcm) + ' / 20</strong>' + (n.acquis ? '' : ' <span class="etat alerte">sous le seuil</span>')) +
+            (n.exos == null ? '' : '<small>Exercices ' + smN(n.exos) + ' / 20 (' + n.nbExos + ' sur ' + n.totExos + ')</small>') +
+            '<small>' + (l.commence ? 'Dernière activité ' + smJour(l.derniere) + ' · temps estimé ' + smDuree(l.temps_s)
+                                    : 'Du ' + dateCourte(l.debut) + ' au ' + dateCourte(l.fin)) + '</small></td>';
+        });
+        h += '</tr>';
+      });
+      zone.innerHTML = '<div class="actions" style="margin:0 0 .8rem"><button class="btn" data-sm="pdf">Suivi pour le client (PDF)</button>' +
+        '<button class="btn btn-secondaire" data-sm="xlsx">Suivi pour le client (Excel)</button>' +
+        '<button class="btn-mini" data-sm="maj">Actualiser</button></div><div data-sm-msg></div>' + h + '</table></div>' +
+        '<p class="muted">Le questionnaire de satisfaction n\'est pas compté dans les étapes. La note des exercices peut encore évoluer avec la correction des réponses rédigées. Le temps est une estimation, réservée à cet écran.</p>';
+      Array.prototype.forEach.call(zone.querySelectorAll('[data-sm]'), function (b) {
+        b.addEventListener('click', function () {
+          if (b.dataset.sm === 'maj') { smAfficher(zone, groupeId); return; }
+          var lib = b.textContent, msg = zone.querySelector('[data-sm-msg]'); b.disabled = true; b.textContent = 'Préparation…'; msg.innerHTML = '';
+          /* Relecture au moment de l'édition : le document porte l'état du jour. */
+          appeler('eval', 'suivi_mooc', { p_groupe: groupeId }).then(function (d2) { return b.dataset.sm === 'pdf' ? smPdf(d2) : smXlsx(d2); })
+            .then(function (f) { telecharger(f.blob, f.nom); })
+            .catch(function (e) { msg.innerHTML = '<div class="message err">' + echappe(e.message) + '</div>'; })
+            .then(function () { b.disabled = false; b.textContent = lib; });
+        });
+      });
+    }).catch(function (e) { zone.innerHTML = '<div class="message err">' + echappe(e.message) + '</div>'; });
+  }
+  function smFichier(d, ext) { return 'Suivi_MOOC_' + d.groupe.code.replace(/[^A-Za-z0-9_-]+/g, '_') + '_' + aujourdhui() + '.' + ext; }
+  function smPdf(d) {
+    return chargerScript('vendor/jspdf.umd.min.js').then(function () { return chargerScript('vendor/jspdf.plugin.autotable.min.js'); }).then(function () {
+      var doc = new window.jspdf.jsPDF({ unit: 'mm', format: 'a4', orientation: 'landscape' });
+      var PRUNE = [94, 19, 73], GRIS = [60, 60, 60], M = 12, p = smPivot(d);
+      doc.setFillColor.apply(doc, PRUNE); doc.rect(0, 0, 297, 24, 'F'); doc.setTextColor(255, 255, 255);
+      doc.setFont('helvetica', 'bold'); doc.setFontSize(9); doc.text('TMK Performances', M, 8);
+      doc.setFontSize(15); doc.text('Suivi des MOOC', M, 17);
+      doc.setTextColor.apply(doc, GRIS); doc.setFont('helvetica', 'normal'); doc.setFontSize(9.5);
+      doc.text(pdfTexte('Groupe : ' + d.groupe.libelle + ' (' + d.groupe.code + ')'), M, 32);
+      doc.text(pdfTexte('Situation au ' + dateFr(d.edite_le, true)), M, 37.5);
+      function table(titre, y, corps, dern, couleur) {
+        doc.setFont('helvetica', 'bold'); doc.setFontSize(11.5); doc.setTextColor.apply(doc, PRUNE); doc.text(titre, M, y);
+        doc.autoTable({ startY: y + 3, theme: 'grid', margin: { left: M, right: M, bottom: 16, top: 14 }, rowPageBreak: 'avoid',
+          styles: { font: 'helvetica', fontSize: 8, cellPadding: 1.7, textColor: GRIS, lineColor: [232, 220, 229], lineWidth: 0.2, halign: 'center', valign: 'middle' },
+          headStyles: { fillColor: PRUNE, textColor: 255, fontStyle: 'bold', fontSize: 7.5 }, alternateRowStyles: { fillColor: [250, 246, 248] },
+          columnStyles: p.moocs.reduce(function (c, m, i) { c[i + 1] = { cellWidth: (273 - 44 - 22) / p.moocs.length }; return c; }, { 0: { halign: 'left', fontStyle: 'bold', cellWidth: 44 } }),
+          head: [['Stagiaire'].concat(p.moocs.map(function (m) { return pdfTexte(m.nom.replace(' : ', '\n')); }), [dern])], body: corps,
+          didParseCell: couleur });
+        return doc.lastAutoTable.finalY;
+      }
+      var y = table('Avancement (étapes validées sur étapes prévues)', 46, p.stags.map(function (s) {
+        var b = smBilanStag(s);
+        return [pdfTexte(s.nom)].concat(p.moocs.map(function (m) {
+          var l = s.c[m.id]; if (!l) return 'Non concerné';
+          var e = smEtat(l)[0];
+          return pdfTexte(e === 'À venir' ? 'À venir\ndès le ' + dateCourte(l.debut)
+            : e + '\n' + l.faites + ' / ' + l.total + ' (' + smPct(l) + ' %)');
+        }), [b.termines + ' / ' + b.total]);
+      }), 'MOOC terminés', function (x) {
+        if (x.section !== 'body' || !x.column.index) return;
+        var t = String(x.cell.raw);
+        if (/^Terminé/.test(t)) x.cell.styles.textColor = [46, 107, 58];
+        if (/^(Inachevé|Non commencé)/.test(t)) x.cell.styles.textColor = [163, 45, 45];
+        if (/^Non concerné/.test(t)) x.cell.styles.textColor = [138, 122, 133];
+      });
+      doc.addPage(); y = 16;
+      y = table('Notes obtenues sur 20', y, p.stags.map(function (s) {
+        return [pdfTexte(s.nom)].concat(p.moocs.map(function (m) {
+          var l = s.c[m.id]; if (!l) return 'Non concerné';
+          var n = smNotes(l);
+          return n.qcm == null && n.exos == null ? '—' : pdfTexte('QCM final : ' + smN(n.qcm) + '\nExercices : ' + smN(n.exos));
+        }), [smN(smBilanStag(s).moyenne)]);
+      }), 'Moyenne des QCM finaux');
+      doc.setFont('helvetica', 'normal'); doc.setFontSize(8); doc.setTextColor(138, 122, 133);
+      if (y > 180) { doc.addPage(); y = 12; }
+      doc.text(['Exercices : moyenne des exercices d\'entraînement déjà remis, pondérée par leur nombre de points.', 'Une note peut évoluer après correction des réponses rédigées. « — » : pas encore de note.'], M, y + 6);
+      var np = doc.getNumberOfPages();
+      for (var i = 1; i <= np; i++) { doc.setPage(i); doc.setFont('helvetica', 'normal'); doc.setFontSize(7.5); doc.setTextColor(138, 122, 133);
+        doc.text('TMK Performances - N° Siret : 49841924100027 - Code NAF : 8559A', 148.5, 203, { align: 'center' }); doc.text(i + ' / ' + np, 285, 203, { align: 'right' }); }
+      return { blob: doc.output('blob'), nom: smFichier(d, 'pdf') };
+    });
+  }
+  function smXlsx(d) {
+    return chargerScript('vendor/jszip.min.js').then(function () {
+      var entete = ['Suivi des MOOC — ' + d.groupe.libelle + ' (' + d.groupe.code + ')', 'Situation au ' + dateFr(d.edite_le, true)];
+      var arr = function (n) { return n == null ? null : Math.round(n * 10) / 10; };
+      var synth = d.lignes.map(function (l) {
+        var n = smNotes(l);
+        return [smNom(l), smNomMooc(l.mooc), dateCourte(l.debut), dateCourte(l.fin), smEtat(l)[0], l.faites, l.total, { pct: l.total ? l.faites / l.total : 0 },
+          arr(n.qcm), n.qcm == null ? null : n.acquis ? 'Atteint' : 'Non atteint', arr(n.exos), l.commence ? smJour(l.derniere) : null];
+      });
+      var detail = [];
+      d.lignes.forEach(function (l) { l.notes.forEach(function (n) {
+        if (n.remise) detail.push([smNom(l), smNomMooc(l.mooc), n.titre, n.final ? 'QCM final' : 'Exercice', arr(n.note20 == null ? null : Number(n.note20)), smJour(n.remise)]);
+      }); });
+      return smClasseur([
+        { nom: 'Suivi', entete: entete, largeurs: [30, 52, 12, 12, 15, 11, 11, 13, 13, 16, 15, 16], lignes: synth,
+          cols: ['Stagiaire', 'MOOC', 'Début', 'Fin', 'État', 'Étapes faites', 'Étapes prévues', 'Avancement', 'QCM final /20', 'Seuil du QCM', 'Exercices /20', 'Dernière activité'] },
+        { nom: 'Détail des notes', entete: entete, largeurs: [30, 52, 70, 13, 11, 14], lignes: detail,
+          cols: ['Stagiaire', 'MOOC', 'Étape', 'Type', 'Note /20', 'Remis le'] }
+      ]);
+    }).then(function (blob) { return { blob: blob, nom: smFichier(d, 'xlsx') }; });
+  }
+  /* Classeur simple : titre, tableau filtrable et en-tête figé, une feuille par entrée. */
+  function smClasseur(feuilles) {
+    var x = function (t) { return String(t).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); };
+    var E = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>', S = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main',
+        R = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships', P = 'http://schemas.openxmlformats.org/package/2006/',
+        ap = 'application/vnd.openxmlformats-officedocument.spreadsheetml.', z = new JSZip();
+    var T = function (ref, t, s) { return '<c r="' + ref + '" t="inlineStr" s="' + s + '"><is><t xml:space="preserve">' + x(t) + '</t></is></c>'; };
+    feuilles.forEach(function (f, i) {
+      var L = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ', der = L[f.cols.length - 1], fin = 4 + f.lignes.length;
+      var rows = '<row r="1">' + T('A1', f.entete[0], 1) + '</row><row r="2">' + T('A2', f.entete[1], 0) + '</row>' +
+        '<row r="4" ht="32" customHeight="1">' + f.cols.map(function (c, k) { return T(L[k] + 4, c, 2); }).join('') + '</row>';
+      f.lignes.forEach(function (li, n) {
+        rows += '<row r="' + (5 + n) + '">' + li.map(function (v, k) {
+          var ref = L[k] + (5 + n);
+          if (v == null) return '<c r="' + ref + '" s="4"/>';
+          if (typeof v === 'number') return '<c r="' + ref + '" s="4"><v>' + v + '</v></c>';
+          if (typeof v === 'object') return '<c r="' + ref + '" s="5"><v>' + v.pct + '</v></c>';
+          return T(ref, v, f.largeurs[k] >= 30 ? 3 : 4);
+        }).join('') + '</row>';
+      });
+      z.file('xl/worksheets/sheet' + (i + 1) + '.xml', E + '<worksheet xmlns="' + S + '"><sheetPr><pageSetUpPr fitToPage="1"/></sheetPr>' +
+        '<sheetViews><sheetView workbookViewId="0"' + (i ? '' : ' tabSelected="1"') + '><pane ySplit="4" topLeftCell="A5" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>' +
+        '<cols>' + f.largeurs.map(function (w, k) { return '<col min="' + (k + 1) + '" max="' + (k + 1) + '" width="' + w + '" customWidth="1"/>'; }).join('') + '</cols>' +
+        '<sheetData>' + rows + '</sheetData><autoFilter ref="A4:' + der + fin + '"/>' +
+        '<pageMargins left="0.4" right="0.4" top="0.5" bottom="0.6" header="0.3" footer="0.3"/><pageSetup paperSize="9" orientation="landscape" fitToHeight="0"/>' +
+        '<headerFooter><oddFooter>&amp;CTMK Performances - N° Siret : 49841924100027 - Code NAF : 8559A</oddFooter></headerFooter></worksheet>');
+    });
+    var tous = function (fn) { return feuilles.map(function (f, i) { return fn(f, i + 1); }).join(''); }, nS = feuilles.length + 1;
+    z.file('[Content_Types].xml', E + '<Types xmlns="' + P + 'content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>' +
+      '<Override PartName="/xl/workbook.xml" ContentType="' + ap + 'sheet.main+xml"/>' + tous(function (f, i) { return '<Override PartName="/xl/worksheets/sheet' + i + '.xml" ContentType="' + ap + 'worksheet+xml"/>'; }) +
+      '<Override PartName="/xl/styles.xml" ContentType="' + ap + 'styles+xml"/></Types>');
+    z.file('_rels/.rels', E + '<Relationships xmlns="' + P + 'relationships"><Relationship Id="rId1" Type="' + R + '/officeDocument" Target="xl/workbook.xml"/></Relationships>');
+    z.file('xl/workbook.xml', E + '<workbook xmlns="' + S + '" xmlns:r="' + R + '"><sheets>' + tous(function (f, i) { return '<sheet name="' + x(f.nom) + '" sheetId="' + i + '" r:id="rId' + i + '"/>'; }) + '</sheets></workbook>');
+    z.file('xl/_rels/workbook.xml.rels', E + '<Relationships xmlns="' + P + 'relationships">' + tous(function (f, i) { return '<Relationship Id="rId' + i + '" Type="' + R + '/worksheet" Target="worksheets/sheet' + i + '.xml"/>'; }) +
+      '<Relationship Id="rId' + nS + '" Type="' + R + '/styles" Target="styles.xml"/></Relationships>');
+    var bord = '<border><left/><right/><top/><bottom/><diagonal/></border><border>' + ['left', 'right', 'top', 'bottom'].map(function (c) { return '<' + c + ' style="thin"><color rgb="FFE8DCE5"/></' + c + '>'; }).join('') + '<diagonal/></border>';
+    var ctr = '<alignment horizontal="center" vertical="center" wrapText="1"/>', xf = function (num, font, fill, b, al) {
+      return '<xf numFmtId="' + num + '" fontId="' + font + '" fillId="' + fill + '" borderId="' + b + '" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1">' + (al || '') + '</xf>'; };
+    z.file('xl/styles.xml', E + '<styleSheet xmlns="' + S + '"><fonts count="3"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="14"/><color rgb="FF5E1349"/><name val="Calibri"/></font><font><b/><sz val="11"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font></fonts>' +
+      '<fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF5E1349"/></patternFill></fill></fills><borders count="2">' + bord + '</borders>' +
+      '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="6">' + xf(0, 0, 0, 0) + xf(0, 1, 0, 0) + xf(0, 2, 2, 1, ctr) +
+      xf(0, 0, 0, 1, '<alignment vertical="center" wrapText="1"/>') + xf(0, 0, 0, 1, ctr) + xf(9, 0, 0, 1, ctr) + '</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>');
+    return z.generateAsync({ type: 'blob', mimeType: ap + 'sheet' });
+  }
+
   /* Classeur Excel minimal, sans bibliothèque supplémentaire (JSZip est déjà dans vendor/). */
   function exTableauXlsx() {
     return chargerScript('vendor/jszip.min.js').then(function () {
