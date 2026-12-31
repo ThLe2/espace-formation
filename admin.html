@@ -1161,7 +1161,7 @@ textarea.j-txt{width:100%;margin-top:.3rem;font-size:.86rem;min-height:0;height:
   var ZONE_DOUTE_BAS = 0.25, ZONE_DOUTE_HAUT = 0.75;
   var MOTIF_LOT = 'Pré-note validée par le formateur';
   var J = { seance: null, etape: 'suivi', items: [], libs: {}, charge: null,
-            vue: 'stagiaire', stag: null, coms: { rendu: {}, global: {} }, brouillons: {} };
+            vue: 'stagiaire', stag: null, lot: null, coms: { rendu: {}, global: {} }, brouillons: {} };
 
   function jSeances() {
     var auj = aujourdhui();
@@ -1198,7 +1198,7 @@ textarea.j-txt{width:100%;margin-top:.3rem;font-size:.86rem;min-height:0;height:
   function jChoisirSeance() {
     var id = +$('#j-seance').value;
     J.seance = jSeances().filter(function (s) { return s.id === id; })[0];
-    J.etape = 'suivi'; J.stag = null; J.brouillons = {};
+    J.etape = 'suivi'; J.stag = null; J.lot = null; J.brouillons = {};
     jCharger();
   }
   /* 14/12/2026 : commentaires du formateur (par rendu et global), dans
@@ -1428,13 +1428,53 @@ textarea.j-txt{width:100%;margin-top:.3rem;font-size:.86rem;min-height:0;height:
      un commentaire facultatif après chaque rendu et un commentaire global à la
      fin, repris dans le Bilan. « Par question » : la vue de groupe d'origine.
      Une note se choisit puis se valide : rien n'est enregistré au clic. */
+  function jSures() { return J.items.filter(function (i) { return i.statut === 'sur' && !i.evalue; }); }
+  /* 30/12/2026 : toutes les pré-notes sûres de la séance en une fois, après
+     contrôle de dix réponses tirées au hasard. L'évaluation finale n'en fait
+     jamais partie. Une note changée pendant le contrôle est enregistrée à part. */
+  var LOT_ECHANTILLON = 10;
+  function jTirer() {
+    var l = jSures().slice();
+    for (var k = l.length - 1; k > 0; k--) { var a = Math.floor(Math.random() * (k + 1)), x = l[k]; l[k] = l[a]; l[a] = x; }
+    J.lot = { cles: l.slice(0, LOT_ECHANTILLON).map(jCle), vu: false };
+  }
+  function jLotSeance() {
+    var z = $('#j-contenu'), surs = jSures(), ech = J.lot.cles.map(jItem).filter(Boolean);
+    z.innerHTML = '<div id="j-msg"></div><div class="carte"><h3 style="margin-top:0">Valider toutes les pré-notes sûres</h3>' +
+      '<p>' + surs.length + ' réponse' + (surs.length > 1 ? 's' : '') + ' d\'exercice de cette séance. Lisez d\'abord ces ' + ech.length +
+      ' réponses tirées au hasard. Si une note ne convient pas, corrigez-la ici.</p>' +
+      '<p class="muted">Les réponses de l\'évaluation finale et celles où la pré-note hésite restent à lire une par une.</p>' +
+      ech.map(function (i) { return '<p class="muted" style="margin:1rem 0 .2rem;font-size:.84rem">' + echappe(i.nom) + ' · ' + echappe(i.etape) + '</p>' + jCarte(i, true); }).join('') +
+      '<div class="j-lot"><label style="display:flex;gap:.5rem;align-items:center;text-transform:none;letter-spacing:normal"><input type="checkbox" id="j-lot-vu" style="width:auto"' + (J.lot.vu ? ' checked' : '') + '> J\'ai contrôlé ces réponses</label>' +
+      '<span><button class="btn-mini" id="j-lot-retour">Annuler</button> <button class="btn" id="j-lot-ok"' + (J.lot.vu && surs.length ? '' : ' disabled') + '>Valider ' +
+      (surs.length > 1 ? 'les ' + surs.length + ' pré-notes' : 'la pré-note') + '</button></span></div></div>';
+    jBrancherCartes(z);
+    $('#j-lot-vu').addEventListener('change', function () { J.lot.vu = this.checked; $('#j-lot-ok').disabled = !this.checked || !surs.length; });
+    $('#j-lot-retour').addEventListener('click', function () { J.lot = null; jDessiner(); window.scrollTo(0, 0); });
+    $('#j-lot-ok').addEventListener('click', function () {
+      var b = this, lib = b.textContent; b.disabled = true; b.textContent = 'Enregistrement…';
+      appeler('eval', 'valider_prenotes', { p_session_id: J.seance.id, p_motif: MOTIF_LOT,
+        p_items: surs.map(function (i) { return { t: i.tent, q: i.ref, n: i.note }; }) })
+        .then(function (n) {
+          J.lot = null;
+          return jCharger().then(function () { window.scrollTo(0, 0); alerte('#j-msg', n + ' pré-note' + (n > 1 ? 's validées.' : ' validée.'), 'ok'); });
+        })
+        .catch(function (e) { b.disabled = false; b.textContent = lib; alerte('#j-msg', e.message); window.scrollTo(0, 0); });
+    });
+  }
   function jCorriger(doutes) {
     var z = $('#j-contenu');
+    if (J.lot) { jLotSeance(); return; }
     var bascule = '<div class="j-vues" role="group" aria-label="Affichage">' +
       '<button class="btn-mini' + (J.vue === 'stagiaire' ? ' actif' : '') + '" data-jvue="stagiaire">Par stagiaire</button>' +
       '<button class="btn-mini' + (J.vue === 'question' ? ' actif' : '') + '" data-jvue="question">Par question (groupe)</button></div>';
     if (J.vue === 'question') jCorrigerQuestions(doutes); else jCorrigerStagiaire(doutes);
-    z.insertAdjacentHTML('afterbegin', bascule);
+    var nbSures = jSures().length;
+    z.insertAdjacentHTML('afterbegin', bascule + (nbSures ? '<div class="carte"><div class="j-lot" style="border:0;margin:0;padding:0"><span><strong>' +
+      nbSures + ' pré-note' + (nbSures > 1 ? 's' : '') + ' sûre' + (nbSures > 1 ? 's' : '') + '</strong> sur la séance, hors évaluation finale. Il restera ' +
+      (jReste() - nbSures) + ' réponse' + (jReste() - nbSures > 1 ? 's' : '') + ' à lire.</span>' +
+      '<button class="btn" id="j-lot-ouvrir">Valider toutes les pré-notes sûres…</button></div></div>' : ''));
+    if (nbSures) $('#j-lot-ouvrir').addEventListener('click', function () { jTirer(); jDessiner(); window.scrollTo(0, 0); });
     Array.prototype.forEach.call(z.querySelectorAll('[data-jvue]'), function (b) {
       b.addEventListener('click', function () { J.vue = b.dataset.jvue; jDessiner(); });
     });
@@ -3225,7 +3265,8 @@ textarea.j-txt{width:100%;margin-top:.3rem;font-size:.86rem;min-height:0;height:
            (a.correction === 'autonome' || a.correction === 'elements' || a.correction === 'formateur');
   }
   function manquantsDe(d, dg) {
-    if (d.manquants) return { trouves: d.trouves || [], manquants: d.manquants };
+    /* 30/12/2026 : après un recalcul, le nouveau diagnostic prime sur celui de la remise. */
+    if (d.manquants && !dg) return { trouves: d.trouves || [], manquants: d.manquants };
     var m = dg && /Manquant\(s\) : (.*)$/.exec(dg.motif || '');
     return { trouves: null, manquants: m ? m[1].split(' ; ') : [] };
   }
@@ -3973,7 +4014,7 @@ textarea.j-txt{width:100%;margin-top:.3rem;font-size:.86rem;min-height:0;height:
   }
   function elementsQuestion(d, dg, libs) {
     var m = manquantsDe(d, dg).manquants || [];
-    var t = d.trouves || (libs ? libs.filter(function (l) { return m.indexOf(l) < 0; }) : []);
+    var t = (!dg && d.trouves) || (libs ? libs.filter(function (l) { return m.indexOf(l) < 0; }) : []);
     var rep = d.donnee && d.donnee.texte || '';
     return { trouves: t, manquants: m, suspects: m.filter(function (l) { return manquantSuspect(l, rep); }) };
   }

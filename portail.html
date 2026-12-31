@@ -252,6 +252,7 @@ textarea:focus{border-color:var(--prune); outline:none; box-shadow:0 0 0 3px var
 .indicateur.n-acquis{background:#E9F5EE; color:#2F7A4F}
 .indicateur.n-consolider{background:#FDF2E1; color:#A0611A}
 .indicateur.n-revoir{background:#FBE9EB; color:#B23A48}
+.indicateur.n-attente{background:#F3EDF1; color:#5E1349}
 .indicateur.f-mention{border-radius:6px; text-transform:none; letter-spacing:.02em}
 .score{font-size:2.4rem; font-weight:300; color:var(--prune-fonce); font-variant-numeric:tabular-nums; line-height:1}
 .corrige{list-style:none; padding:0; margin:1.25rem 0 0}
@@ -3627,14 +3628,23 @@ textarea:focus{border-color:var(--prune); outline:none; box-shadow:0 0 0 3px var
 
   /* Indicateur de niveau (09/12/2026) : la note n'est visible que du
      formateur. Le stagiaire reçoit du serveur un niveau (acquis, à consolider,
-     à revoir), affiché sous une forme qui change d'un module à l'autre :
+     à revoir, ou « en attente de relecture » tant que le formateur n'a pas relu
+     une réponse rédigée jugée incomplète, 30/12/2026), affiché sous une forme qui change d'un module à l'autre :
      module 1 en feux, module 2 en smileys, module 3 en mentions, puis on
      recommence. regle.indicateur (« feu », « smiley », « mention ») l'impose. */
   var NIVEAUX = {
     acquis:       { feu: '🟢', smiley: '😀', mention: 'Acquis',       classe: 'n-acquis' },
     a_consolider: { feu: '🟠', smiley: '😐', mention: 'À consolider', classe: 'n-consolider' },
-    a_revoir:     { feu: '🔴', smiley: '😟', mention: 'À revoir',     classe: 'n-revoir' }
+    a_revoir:     { feu: '🔴', smiley: '😟', mention: 'À revoir',     classe: 'n-revoir' },
+    en_attente:   { feu: '⏳', smiley: '⏳', mention: 'En attente de relecture par votre formateur', classe: 'n-attente' }
   };
+  /* Éléments non repérés : rien à signaler quand la réponse est complète. */
+  function lignesNonReperees(d, ech, attr) {
+    if (d.etat === 'juste') return '';
+    return (d.manquants || []).map(function (x) {
+      return '<li' + attr + '>○ ' + ech(x) + ' — non repéré automatiquement</li>';
+    }).join('');
+  }
   function formeIndicateur(e) {
     var r = (e && e.regle) || {};
     if (r.indicateur === 'feu' || r.indicateur === 'smiley' || r.indicateur === 'mention') return r.indicateur;
@@ -3713,14 +3723,19 @@ textarea:focus{border-color:var(--prune); outline:none; box-shadow:0 0 0 3px var
         /* Rédaction corrigée par éléments attendus : le serveur dit ce qui a
            été trouvé et ce qui manque ; la réponse modèle suit. */
         if (d.attendu && d.attendu.correction === 'elements') {
-          h += '<li class="' + (d.etat || 'faux') + '"><strong>' +
+          /* 30/12/2026 : le repérage par mots peut se tromper. Tant que le formateur
+             n'a pas relu (d.revue), une réponse incomplète n'est ni fausse ni « à revoir ». */
+          var attend = d.etat !== 'juste' && !d.revue;
+          h += '<li class="' + (attend ? '' : (d.etat || 'faux')) + '"><strong>' +
                forme(enonces[ref] || d.enonce || ref) + '</strong>' +
-               (d.etat === 'juste' ? ' — réponse complète' : d.etat === 'partiel' ? ' — réponse partielle' : ' — réponse à revoir');
+               (attend ? ' — en attente de relecture'
+                 : (d.etat === 'juste' ? ' — réponse complète' : d.etat === 'partiel' ? ' — réponse partielle' : ' — réponse à revoir') +
+                   (d.revue ? ' (relue par votre formateur)' : ''));
           if (texte) h += '<span class="texte-stagiaire"><em>Votre texte :</em>\n' + echappe(texte) + '</span>';
           h += '<ul class="elements">' +
                (d.trouves || []).map(function (x) { return '<li>✓ ' + echappe(x) + '</li>'; }).join('') +
-               (d.manquants || []).map(function (x) { return '<li>✗ ' + echappe(x) + ' — absent de votre réponse</li>'; }).join('') +
-               '</ul>';
+               lignesNonReperees(d, echappe, '') + '</ul>' +
+               (attend ? '<p class="muted" style="font-size:.85rem">Ce repérage est automatique et peut se tromper. C\'est votre formateur qui valide.</p>' : '');
           h += explication(d.explication, false) + '</li>';
           return;
         }
@@ -3836,8 +3851,7 @@ textarea:focus{border-color:var(--prune); outline:none; box-shadow:0 0 0 3px var
       if (!copieSeule && (d.trouves || d.manquants)) {
         corps += '<ul class="elements">' +
           (d.trouves || []).map(function (x) { return '<li class="ok">✓ ' + esc(x) + '</li>'; }).join('') +
-          (d.manquants || []).map(function (x) { return '<li class="ko">✗ ' + esc(x) + ' — absent de votre réponse</li>'; }).join('') +
-          '</ul>';
+          lignesNonReperees(d, esc, ' class="nr"') + '</ul>';
       }
       if (!copieSeule && d.attendu && d.attendu.a_cocher && d.attendu.a_cocher.length) {
         corps += '<div class="bloc"><p class="tit">Points attendus</p><ul class="attendus">' +
@@ -3868,7 +3882,7 @@ textarea:focus{border-color:var(--prune); outline:none; box-shadow:0 0 0 3px var
       '.bloc{margin-top:.7rem}.tit{font-size:.78rem;text-transform:uppercase;letter-spacing:.06em;color:#7A6B76;margin:0 0 .2rem}' +
       '.txt{margin:0;white-space:pre-wrap}.expl{background:#F7F1F5;padding:.6rem .8rem}' +
       '.lettre-vue{font-family:Georgia,serif;font-size:10.5pt;line-height:1.45;border:1px solid #E8DCE5;padding:.6rem .8rem}.lettre-vue .l{white-space:pre-wrap;min-height:1.3em}.lettre-vue .l.droite{margin-left:50%}.lettre-vue .l.centre{text-align:center}' +
-      '.elements,.attendus{margin:.5rem 0 0;padding-left:1.2rem}.elements .ok{color:#2F7A4F}.elements .ko{color:#B23A48}' +
+      '.elements,.attendus{margin:.5rem 0 0;padding-left:1.2rem}.elements .ok{color:#2F7A4F}.elements .nr{color:#7A6B76}' +
       '.source{font-size:.8rem;color:#7A6B76;margin:.5rem 0 0}' +
       'footer{margin-top:2rem;font-size:.8rem;color:#7A6B76;border-top:1px solid #E7DCE3;padding-top:.8rem}' +
       '@media print{body{padding:0}.q{break-inside:avoid}}' +
