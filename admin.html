@@ -2514,7 +2514,8 @@ textarea.j-txt{width:100%;margin-top:.3rem;font-size:.86rem;min-height:0;height:
            '<td><button class="btn-mini" data-jeux="' + s.id + '" data-da="' + echappe(s.da_code || '') + '" hidden>Jeux</button> ' + (modeFormateur() ? '' :
              '<button class="btn-mini" data-dupliquer="' + s.id + '">Dupliquer</button> ' +
              '<button class="btn-mini" data-cibler="' + s.id + '">Stagiaires</button> ' +
-             '<button class="btn-mini" data-modifier="' + s.id + '">Modifier</button>') + '</td></tr>';
+             '<button class="btn-mini" data-modifier="' + s.id + '">Modifier</button> ' +
+             '<button class="btn-mini" data-supprimer="' + s.id + '" style="color:#B3261E">Supprimer</button>') + '</td></tr>';
     });
     $('#liste').innerHTML = h + '</table>';
     chargerDasJeux().then(function (das) {
@@ -2535,6 +2536,9 @@ textarea.j-txt{width:100%;margin-top:.3rem;font-size:.86rem;min-height:0;height:
     });
     Array.prototype.forEach.call($('#liste').querySelectorAll('[data-modifier]'), function (b) {
       b.addEventListener('click', function () { ouvrirModification(+this.dataset.modifier); });
+    });
+    Array.prototype.forEach.call($('#liste').querySelectorAll('[data-supprimer]'), function (b) {
+      b.addEventListener('click', function () { supprimerSeance(+this.dataset.supprimer, this); });
     });
   }
 
@@ -2654,6 +2658,29 @@ textarea.j-txt{width:100%;margin-top:.3rem;font-size:.86rem;min-height:0;height:
       }).catch(function (e) { alerte('#msg-modif', e.message); })
         .then(function () { b.disabled = false; });
     };
+  }
+
+  /* Supprimer une séance programmée par erreur. La base refuse dès qu'un
+     stagiaire l'a commencée : ses connexions et ses copies sont conservées. */
+  function supprimerSeance(id, bouton) {
+    var s = SEANCES.filter(function (x) { return x.id === id; })[0];
+    if (!s) return;
+    var fenetre = s.date_fin && s.date_fin !== s.date_debut;
+    var quand = dateCourte(s.date_debut) + (fenetre ? ' → ' + dateCourte(s.date_fin) : '');
+    var nom = s.da_libelle || s.libelle || s.da_code;
+    if (!window.confirm('Supprimer définitivement cette séance ?\n\n' + nom +
+        '\nGroupe : ' + (s.groupes || '—') + '\nDate : ' + quand +
+        '\nInscrits : ' + (s.inscrits == null ? '—' : s.inscrits) +
+        '\n\nLes stagiaires ne la verront plus. Leurs comptes, le groupe et le module ne sont pas touchés.')) return;
+    bouton.disabled = true;
+    appeler('lms', 'supprimer_seance', { p_session_id: id })
+      .then(function () {
+        $('#cible-panneau').innerHTML = '';
+        alerte('#msg-liste', 'Séance supprimée : ' + nom + ', ' + (s.groupes || '') + ', ' + quand + '.', 'ok');
+        return chargerSeances();
+      })
+      .catch(function (e) { alerte('#msg-liste', e.message); bouton.disabled = false; })
+      .then(function () { $('#msg-liste').scrollIntoView({ behavior: 'smooth', block: 'nearest' }); });
   }
 
   /* Sous-onglets de « Séances » : un seul bloc affiché à la fois. */
