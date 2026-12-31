@@ -2661,7 +2661,8 @@ textarea.j-txt{width:100%;margin-top:.3rem;font-size:.86rem;min-height:0;height:
   }
 
   /* Supprimer une séance programmée par erreur. La base refuse dès qu'un
-     stagiaire l'a commencée : ses connexions et ses copies sont conservées. */
+     stagiaire l'a commencée : ses connexions et ses copies sont conservées.
+     Exception : une séance de groupe de test part toujours, données comprises. */
   function supprimerSeance(id, bouton) {
     var s = SEANCES.filter(function (x) { return x.id === id; })[0];
     if (!s) return;
@@ -2671,6 +2672,7 @@ textarea.j-txt{width:100%;margin-top:.3rem;font-size:.86rem;min-height:0;height:
     if (!window.confirm('Supprimer définitivement cette séance ?\n\n' + nom +
         '\nGroupe : ' + (s.groupes || '—') + '\nDate : ' + quand +
         '\nInscrits : ' + (s.inscrits == null ? '—' : s.inscrits) +
+        (s.est_test ? '\n\nGroupe de test : les connexions, les copies et toutes les données saisies seront aussi supprimées.' : '') +
         '\n\nLes stagiaires ne la verront plus. Leurs comptes, le groupe et le module ne sont pas touchés.')) return;
     bouton.disabled = true;
     appeler('lms', 'supprimer_seance', { p_session_id: id })
